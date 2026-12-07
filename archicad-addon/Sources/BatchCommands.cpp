@@ -498,7 +498,9 @@ GS::ObjectState ExecuteCommandsCommand::Execute (const GS::ObjectState& paramete
     bool commandFailed = false;
     bool allCommandsSucceeded = false;
     GS::ObjectState failure;
-    const GSErrCode undoErr = TAPIR_CallUndoableCommand (undoName, [&] () -> GSErrCode {
+    // The body returns APIERR_GENERAL on purpose to roll the batch back (a failed command or a dry run): an expected
+    // refusal, not written to tapir_annulations_refusees.log (fork, merge of 07/12/2026).
+    const GSErrCode undoErr = TAPIR_CallUndoableCommandExpecting (undoName, [&] () -> GSErrCode {
         bodyRan = true;
         UndoableBatchScope batchScope;
         for (UIndex i = 0; i < items.size (); ++i) {
@@ -534,7 +536,7 @@ GS::ObjectState ExecuteCommandsCommand::Execute (const GS::ObjectState& paramete
         allCommandsSucceeded = true;
         // A dry run discards the whole undo step the same way, once every command has answered.
         return dryRun ? APIERR_GENERAL : NoError;
-    });
+    }, APIERR_GENERAL);
 
     if (dryRun && bodyRan && allCommandsSucceeded) {
         restoreDefaults ();

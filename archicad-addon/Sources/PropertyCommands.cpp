@@ -251,8 +251,40 @@ static GS::UniString NormalizeRealNumberText (const GS::UniString& text)
     return result;
 }
 
+// "true" and "false" in any case, the words GetPropertyValuesOfElements gives for a boolean
+// ("True", "False"), whatever the language of Archicad.
+static bool GetBooleanFromText (const GS::UniString& text, bool& value)
+{
+    GS::UniString trimmed (text);
+    trimmed.Trim ();
+    if (trimmed.Compare ("true", CaseInsensitive) == GS::UniString::Equal) {
+        value = true;
+        return true;
+    }
+    if (trimmed.Compare ("false", CaseInsensitive) == GS::UniString::Equal) {
+        value = false;
+        return true;
+    }
+    return false;
+}
+
 static GSErrCode SetPropertyValueFromText (const GS::UniString& text, const API_PropertyConversionUtilsInterface& conversionUtils, API_Property* property)
 {
+    // ACAPI_Property_SetPropertyValueFromString only takes "1", "0" and the words of Archicad's
+    // language ("Wahr" in German) for a boolean, so "true" and "false" are set here (#3530).
+    bool boolValue = false;
+    if (property != nullptr &&
+        property->definition.collectionType == API_PropertySingleCollectionType &&
+        property->definition.valueType == API_PropertyBooleanValueType &&
+        GetBooleanFromText (text, boolValue)) {
+        property->isDefault = false;
+        property->status = API_Property_HasValue;
+        property->value.variantStatus = API_VariantStatusNormal;
+        property->value.singleVariant.variant.type = API_PropertyBooleanValueType;
+        property->value.singleVariant.variant.boolValue = boolValue;
+        return NoError;
+    }
+
     if (property != nullptr &&
         property->definition.collectionType == API_PropertySingleCollectionType &&
         property->definition.valueType == API_PropertyRealValueType) {
@@ -1024,28 +1056,7 @@ GS::Optional<GS::UniString> GetTypedPropertyValuesOfElementsCommand::GetRawRespo
                     "type": "object",
                     "oneOf": [
                         {
-                            "type": "object",
-                            "properties": {
-                                "propertyValues": {
-                                    "type": "array",
-                                    "description": "One item per given property, in their order: the typed value, or an error for a property that was not found, could not be evaluated for the element or has no typed form.",
-                                    "items": {
-                                        "type": "object",
-                                        "oneOf": [
-                                            {
-                                                "$ref": "#/TypedPropertyValue"
-                                            },
-                                            {
-                                                "$ref": "#/ErrorItem"
-                                            }
-                                        ]
-                                    }
-                                }
-                            },
-                            "additionalProperties": false,
-                            "required": [
-                                "propertyValues"
-                            ]
+                            "$ref": "#/TypedPropertyValuesForElement"
                         },
                         {
                             "$ref": "#/ErrorItem"
@@ -1326,36 +1337,7 @@ GS::Optional<GS::UniString> GetPropertyDefinitionsOfElementComponentsCommand::Ge
                     "type": "object",
                     "oneOf": [
                         {
-                            "type": "object",
-                            "properties": {
-                                "propertyDefinitions": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "object",
-                                        "properties": {
-                                            "propertyId": {
-                                                "$ref": "#/PropertyId"
-                                            },
-                                            "propertyName": {
-                                                "type": "string"
-                                            },
-                                            "propertyType": {
-                                                "$ref": "#/PropertyDefinitionType"
-                                            }
-                                        },
-                                        "additionalProperties": false,
-                                        "required": [
-                                            "propertyId",
-                                            "propertyName",
-                                            "propertyType"
-                                        ]
-                                    }
-                                }
-                            },
-                            "additionalProperties": false,
-                            "required": [
-                                "propertyDefinitions"
-                            ]
+                            "$ref": "#/ComponentPropertyDefinitions"
                         },
                         {
                             "$ref": "#/ErrorItem"
@@ -2281,7 +2263,7 @@ GS::ObjectState SetPropertyValuesOfAttributesCommand::Execute (const GS::ObjectS
         results.Push (CreateFailedExecutionResult (APIERR_BADPROPERTY, "The property is not available for the attribute"));
     }
 
-    TAPIR_CallUndoableCommand ("SetPropertyValuesOfAttributesCommand", [&]() -> GSErrCode {
+    CallUndoableCommand ("SetPropertyValuesOfAttributesCommand", [&]() -> GSErrCode {
         for (const auto& kv : propertiesForAttributes) {
 #ifdef ServerMainVers_2800
             const API_Guid& attGuid = kv.key;
@@ -2458,7 +2440,7 @@ GS::ObjectState SetBuiltInPropertyValuesOfAttributesCommand::Execute (const GS::
 
     PropertyConversionUtils conversionUtils;
 
-    TAPIR_CallUndoableCommand ("SetBuiltInPropertyValuesOfAttributesCommand", [&]() -> GSErrCode {
+    CallUndoableCommand ("SetBuiltInPropertyValuesOfAttributesCommand", [&]() -> GSErrCode {
         for (const AttributeToSet& attributeToSet : attributesToSet) {
             const auto setAllResults = [&] (const GSErrCode err, const GS::UniString& message) {
                 for (const PropertyValueToSet& valueToSet : attributeToSet.values) {
@@ -2633,7 +2615,7 @@ GS::ObjectState SetPropertyValueOfAttributesCommand::Execute (const GS::ObjectSt
         return CreateFailedExecutionResult (err, "the value cannot be converted to the type of the property");
     }
 
-    err = TAPIR_CallUndoableCommand ("SetPropertyValueOfAttributesCommand", [&]() -> GSErrCode {
+    err = CallUndoableCommand ("SetPropertyValueOfAttributesCommand", [&]() -> GSErrCode {
 #ifdef ServerMainVers_2700
         return ACAPI_Attribute_ModifyPropertyValue (property, attrHeads);
 #else
@@ -3001,7 +2983,7 @@ GS::ObjectState AddPropertyToAttributesCommand::Execute (const GS::ObjectState& 
         return failedResult;
     }
 
-    GSErrCode err = TAPIR_CallUndoableCommand ("AddPropertyToAttributesCommand", [&]() -> GSErrCode {
+    GSErrCode err = CallUndoableCommand ("AddPropertyToAttributesCommand", [&]() -> GSErrCode {
 #ifdef ServerMainVers_2700
         return ACAPI_Attribute_AddProperty (definition, attrHeads);
 #else
@@ -3097,7 +3079,7 @@ GS::ObjectState RemovePropertyFromAttributesCommand::Execute (const GS::ObjectSt
         return result;
     }
 
-    GSErrCode err = TAPIR_CallUndoableCommand ("RemovePropertyFromAttributesCommand", [&]() -> GSErrCode {
+    GSErrCode err = CallUndoableCommand ("RemovePropertyFromAttributesCommand", [&]() -> GSErrCode {
 #ifdef ServerMainVers_2700
         return ACAPI_Attribute_DeleteProperty (definition.guid, attrHeads);
 #else
@@ -3173,7 +3155,7 @@ GS::ObjectState CreatePropertyGroupsCommand::Execute (const GS::ObjectState& par
     GS::ObjectState response;
     const auto& propertyGroupIds = response.AddList<GS::ObjectState> ("propertyGroupIds");
 
-    TAPIR_CallUndoableCommand ("CreatePropertyGroups", [&]() -> GSErrCode {
+    CallUndoableCommand ("CreatePropertyGroups", [&]() -> GSErrCode {
         for (const GS::ObjectState& g : propertyGroups) {
             const GS::ObjectState* propertyGroup = g.Get ("propertyGroup");
             if (propertyGroup == nullptr) {
@@ -3454,6 +3436,23 @@ static bool ParseDefaultValue (const GS::ObjectState& defaultValue, API_Property
     return true;
 }
 
+// The Archicad API documents canValueBeEditable as "always true" for custom properties (DevKit
+// AC27-AC30), and Archicad 29 answers NoError to false and keeps the property editable (#3433).
+// isEditable false is therefore read back after it was written. Only false is checked: an
+// expression-based property may read as not editable whatever was asked.
+static const char* const NotEditableUnsupportedError =
+    "isEditable false is not supported: the Archicad API keeps every custom property editable";
+
+static bool StillEditableAfterAskingFalse (const API_Guid& propertyGuid)
+{
+    API_PropertyDefinition readBack;
+    readBack.guid = propertyGuid;
+    if (ACAPI_Property_GetPropertyDefinition (readBack) != NoError) {
+        return true;
+    }
+    return readBack.canValueBeEditable;
+}
+
 CreatePropertyDefinitionsCommand::CreatePropertyDefinitionsCommand () :
     CommandBase (CommonSchema::Used)
 {
@@ -3508,7 +3507,7 @@ GS::ObjectState CreatePropertyDefinitionsCommand::Execute (const GS::ObjectState
     GS::ObjectState response;
     const auto& propertyIds = response.AddList<GS::ObjectState> ("propertyIds");
 
-    TAPIR_CallUndoableCommand ("CreatePropertyDefinitions", [&]() -> GSErrCode {
+    CallUndoableCommand ("CreatePropertyDefinitions", [&]() -> GSErrCode {
         for (const GS::ObjectState& p : propertyDefinitions) {
             const GS::ObjectState* propertyDefinition = p.Get ("propertyDefinition");
             if (propertyDefinition == nullptr) {
@@ -3618,11 +3617,19 @@ GS::ObjectState CreatePropertyDefinitionsCommand::Execute (const GS::ObjectState
                 }
             }
 
-            propertyDefinition->Get ("isEditable", apiPropertyDefinition.canValueBeEditable);
+            const bool hasIsEditable = propertyDefinition->Get ("isEditable", apiPropertyDefinition.canValueBeEditable);
 
             GSErrCode err = ACAPI_Property_CreatePropertyDefinition (apiPropertyDefinition);
             if (err != NoError) {
                 propertyIds (CreateErrorResponse (err, "failed to create the property"));
+                continue;
+            }
+
+            if (hasIsEditable && !apiPropertyDefinition.canValueBeEditable && StillEditableAfterAskingFalse (apiPropertyDefinition.guid)) {
+                // Archicad keeps a custom property editable whatever is asked (#3433): take the
+                // new property out again rather than answer with a property that is not as asked.
+                ACAPI_Property_DeletePropertyDefinition (apiPropertyDefinition.guid);
+                propertyIds (CreateErrorResponse (APIERR_BADPARS, NotEditableUnsupportedError));
                 continue;
             }
 
@@ -3938,7 +3945,7 @@ GS::ObjectState UpdatePropertyDefinitionsCommand::Execute (const GS::ObjectState
     GS::ObjectState response;
     const auto& executionResults = response.AddList<GS::ObjectState> ("executionResults");
 
-    TAPIR_CallUndoableCommand ("UpdatePropertyDefinitions", [&]() -> GSErrCode {
+    CallUndoableCommand ("UpdatePropertyDefinitions", [&]() -> GSErrCode {
         for (const GS::ObjectState& item : propertyDefinitions) {
             const GS::ObjectState* propertyId = item.Get ("propertyId");
             if (propertyId == nullptr) {
@@ -3957,11 +3964,12 @@ GS::ObjectState UpdatePropertyDefinitionsCommand::Execute (const GS::ObjectState
                 continue;
             }
 
+            const API_PropertyDefinition original = definition;
             item.Get ("name", definition.name);
             item.Get ("description", definition.description);
-            // Whether users may edit the value of the property on elements (Property Manager:
-            // "Editable"). Left as it is when not given.
-            item.Get ("isEditable", definition.canValueBeEditable);
+            // Whether users may edit the value of the property on elements. Left as it is when
+            // not given; a change Archicad does not keep is read back and fails the item.
+            const bool hasIsEditable = item.Get ("isEditable", definition.canValueBeEditable);
             const GS::ObjectState* groupId = item.Get ("groupId");
             if (groupId != nullptr) {
                 definition.groupGuid = GetGuidFromObjectState (*groupId);
@@ -4025,6 +4033,12 @@ GS::ObjectState UpdatePropertyDefinitionsCommand::Execute (const GS::ObjectState
                 executionResults (CreateFailedExecutionResult (err, DescribeDefinitionChangeError (err)));
                 continue;
             }
+            if (hasIsEditable && !definition.canValueBeEditable && StillEditableAfterAskingFalse (definition.guid)) {
+                // Put the other fields of the item back too, so a failed item changed nothing.
+                ACAPI_Property_ChangePropertyDefinition (original);
+                executionResults (CreateFailedExecutionResult (APIERR_BADPARS, NotEditableUnsupportedError));
+                continue;
+            }
             executionResults (CreateSuccessfulExecutionResult ());
         }
         return NoError;
@@ -4078,7 +4092,7 @@ GS::ObjectState UpdatePropertyGroupsCommand::Execute (const GS::ObjectState& par
     GS::ObjectState response;
     const auto& executionResults = response.AddList<GS::ObjectState> ("executionResults");
 
-    TAPIR_CallUndoableCommand ("UpdatePropertyGroups", [&]() -> GSErrCode {
+    CallUndoableCommand ("UpdatePropertyGroups", [&]() -> GSErrCode {
         for (const GS::ObjectState& item : propertyGroups) {
             const GS::ObjectState* groupId = item.Get ("propertyGroupId");
             if (groupId == nullptr) {
@@ -4436,7 +4450,7 @@ GS::ObjectState ModifyPropertyValueOfElementsCommand::Execute (const GS::ObjectS
     // notification clients when it succeeds.
     ElementChangeReporter changeReporter (elemGuids);
 
-    err = TAPIR_CallUndoableCommand ("ModifyPropertyValueOfElementsCommand", [&]() -> GSErrCode {
+    err = CallUndoableCommand ("ModifyPropertyValueOfElementsCommand", [&]() -> GSErrCode {
 #ifdef ServerMainVers_2700
         return ACAPI_Property_ModifyPropertyValue (property, elemGuids);
 #else
@@ -4574,20 +4588,7 @@ GS::Optional<GS::UniString> CheckPropertyValuesCommand::GetInputParametersSchema
                 "type": "array",
                 "description": "The values to check, each with the property definition it is checked against.",
                 "items": {
-                    "type": "object",
-                    "properties": {
-                        "propertyId": {
-                            "$ref": "#/PropertyId"
-                        },
-                        "propertyValue": {
-                            "$ref": "#/PropertyValue"
-                        }
-                    },
-                    "additionalProperties": false,
-                    "required": [
-                        "propertyId",
-                        "propertyValue"
-                    ]
+                    "$ref": "#/PropertyValueCheckInput"
                 }
             }
         },
@@ -4609,20 +4610,7 @@ GS::Optional<GS::UniString> CheckPropertyValuesCommand::GetRawResponseSchema () 
                 "items": {
                     "oneOf": [
                         {
-                            "type": "object",
-                            "properties": {
-                                "isValid": {
-                                    "type": "boolean",
-                                    "description": "True if the value can be converted to the type of the property and Archicad accepts it for the property definition."
-                                },
-                                "error": {
-                                    "$ref": "#/Error"
-                                }
-                            },
-                            "additionalProperties": false,
-                            "required": [
-                                "isValid"
-                            ]
+                            "$ref": "#/PropertyValueCheck"
                         },
                         {
                             "$ref": "#/ErrorItem"
@@ -4744,42 +4732,7 @@ GS::Optional<GS::UniString> GetPropertyEditabilityCommand::GetRawResponseSchema 
                     "type": "object",
                     "oneOf": [
                         {
-                            "type": "object",
-                            "properties": {
-                                "propertyEditabilities": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "object",
-                                        "oneOf": [
-                                            {
-                                                "type": "object",
-                                                "properties": {
-                                                    "editable": {
-                                                        "type": "boolean",
-                                                        "description": "Whether the value of the property can be modified for the element. False for example for read-only properties or expressions with cyclic references."
-                                                    },
-                                                    "visible": {
-                                                        "type": "boolean",
-                                                        "description": "Whether the property is visible for the element."
-                                                    }
-                                                },
-                                                "additionalProperties": false,
-                                                "required": [
-                                                    "editable",
-                                                    "visible"
-                                                ]
-                                            },
-                                            {
-                                                "$ref": "#/ErrorItem"
-                                            }
-                                        ]
-                                    }
-                                }
-                            },
-                            "additionalProperties": false,
-                            "required": [
-                                "propertyEditabilities"
-                            ]
+                            "$ref": "#/ElementPropertyEditabilityResult"
                         },
                         {
                             "$ref": "#/ErrorItem"
@@ -4794,37 +4747,7 @@ GS::Optional<GS::UniString> GetPropertyEditabilityCommand::GetRawResponseSchema 
                     "type": "object",
                     "oneOf": [
                         {
-                            "type": "object",
-                            "properties": {
-                                "propertyEditabilities": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "object",
-                                        "oneOf": [
-                                            {
-                                                "type": "object",
-                                                "properties": {
-                                                    "editable": {
-                                                        "type": "boolean",
-                                                        "description": "Whether the value of the property can be modified in the tool default of the element type."
-                                                    }
-                                                },
-                                                "additionalProperties": false,
-                                                "required": [
-                                                    "editable"
-                                                ]
-                                            },
-                                            {
-                                                "$ref": "#/ErrorItem"
-                                            }
-                                        ]
-                                    }
-                                }
-                            },
-                            "additionalProperties": false,
-                            "required": [
-                                "propertyEditabilities"
-                            ]
+                            "$ref": "#/ToolDefaultPropertyEditabilityResult"
                         },
                         {
                             "$ref": "#/ErrorItem"
@@ -5165,7 +5088,7 @@ GS::ObjectState MakePropertyAvailableForElementsCommand::Execute (const GS::Obje
         return failedResult;
     }
 
-    GSErrCode err = TAPIR_CallUndoableCommand ("MakePropertyAvailableForElements", [&]() -> GSErrCode {
+    GSErrCode err = CallUndoableCommand ("MakePropertyAvailableForElements", [&]() -> GSErrCode {
 #ifdef ServerMainVers_2700
         return ACAPI_Property_AddProperty (definition, elemGuids);
 #else
@@ -5230,7 +5153,7 @@ GS::ObjectState MakePropertyUnavailableForElementsCommand::Execute (const GS::Ob
         return failedResult;
     }
 
-    GSErrCode err = TAPIR_CallUndoableCommand ("MakePropertyUnavailableForElements", [&]() -> GSErrCode {
+    GSErrCode err = CallUndoableCommand ("MakePropertyUnavailableForElements", [&]() -> GSErrCode {
 #ifdef ServerMainVers_2700
         return ACAPI_Property_DeleteProperty (definition.guid, elemGuids);
 #else
@@ -5271,9 +5194,8 @@ GS::Optional<GS::UniString> SearchPropertiesCommand::GetInputParametersSchema ()
                 "description": "Optional case-insensitive substring to filter by property group name."
             },
             "propertyType": {
-                "type": "string",
-                "description": "Optional filter by property definition type.",
-                "enum": ["StaticBuiltIn", "DynamicBuiltIn", "Custom"]
+                "$ref": "#/PropertyType",
+                "description": "Optional filter by property definition type."
             },
             "valueType": {
                 "type": "string",

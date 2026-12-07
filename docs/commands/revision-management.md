@@ -10,16 +10,14 @@ The 9 commands of this group, with their parameters, results and examples. Every
 
 Retrieves all issues.
 
-Group: Revision Management Commands. Added in Tapir 1.1.9. Docs: https://archicad-api.com/archicad-addon/#GetRevisionIssues
+Group: Revision Management Commands. Added in Tapir 1.2.0. Docs: https://archicad-api.com/archicad-addon/#GetRevisionIssues
 
 Parameters: none.
 
 Returns:
 
 - `revisionIssues` (array of RevisionIssue, required)
-- `customScheme` (array of object): The custom scheme fields of the revision issues (key and name). Present only when the project defines any.
-  - `customSchemeKey` (Guid, required)
-  - `customSchemeName` (string, required)
+- `customScheme` (array of RevisionIssueCustomSchemeItem): The custom scheme fields of the revision issues (key and name). Present only when the project defines any.
 
 Grasshopper: `GetRevisionIssuesComponent`
 
@@ -37,7 +35,7 @@ Parameters:
   - `revisionIssueId` (RevisionIssueId, required)
   - `id` (string): The new ID of the revision issue.
   - `description` (string): The new short description of the revision issue.
-  - `customSchemeData` (array of object): The custom scheme fields to set. A field is addressed by its key (as GetRevisionIssues returns it) or by its name; the fields not listed keep their values.
+  - `customSchemeData` (array of RevisionIssueCustomSchemeValue): The custom scheme fields to set. A field is addressed by its key (as GetRevisionIssues returns it) or by its name; the fields not listed keep their values.
 
 Returns:
 
@@ -51,7 +49,7 @@ Example: [archicad-addon/Examples/RevisionManagement/ModifyRevisionIssues.py](ht
 
 Retrieves all changes.
 
-Group: Revision Management Commands. Added in Tapir 1.1.9. Docs: https://archicad-api.com/archicad-addon/#GetRevisionChanges
+Group: Revision Management Commands. Added in Tapir 1.2.0. Docs: https://archicad-api.com/archicad-addon/#GetRevisionChanges
 
 Parameters: none.
 
@@ -83,7 +81,7 @@ Example: [archicad-addon/Examples/RevisionManagement/GetRevisionChangeCustomSche
 
 Retrieves all document revisions.
 
-Group: Revision Management Commands. Added in Tapir 1.1.9. Docs: https://archicad-api.com/archicad-addon/#GetDocumentRevisions
+Group: Revision Management Commands. Added in Tapir 1.2.0. Docs: https://archicad-api.com/archicad-addon/#GetDocumentRevisions
 
 Parameters: none.
 
@@ -99,7 +97,7 @@ Example: [archicad-addon/Examples/RevisionManagement/GetDocumentRevisions.py](ht
 
 Retrieves all changes belong to the last revision of the given layouts.
 
-Group: Revision Management Commands. Added in Tapir 1.1.9. Docs: https://archicad-api.com/archicad-addon/#GetCurrentRevisionChangesOfLayouts
+Group: Revision Management Commands. Added in Tapir 1.2.0. Docs: https://archicad-api.com/archicad-addon/#GetCurrentRevisionChangesOfLayouts
 
 Parameters:
 
@@ -115,9 +113,9 @@ Example: [archicad-addon/Examples/RevisionManagement/GetCurrentRevisionChangesOf
 
 ### GetRevisionChangesOfElements
 
-Retrieves the changes belong to the given elements.
+Retrieves the changes belong to the given elements: the Changes Archicad records for an element, and for a Change Marker the Change it is linked to.
 
-Group: Revision Management Commands. Added in Tapir 1.1.9. Docs: https://archicad-api.com/archicad-addon/#GetRevisionChangesOfElements
+Group: Revision Management Commands. Added in Tapir 1.2.0. Docs: https://archicad-api.com/archicad-addon/#GetRevisionChangesOfElements
 
 Parameters:
 
@@ -155,6 +153,8 @@ Returns:
 
 - `elements` (ElementIdsOrErrors, required)
 
+Grasshopper: `CreateChangeMarkersComponent`
+
 Example: [archicad-addon/Examples/RevisionManagement/CreateChangeMarkers.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/RevisionManagement/CreateChangeMarkers.py): Clouds an area with CreateChangeMarkers, creating a new Change for it, and links a second cloud to the same Change. The markers are placed in the active window (the floor plan story, a section, a detail, a worksheet or a layout). The Change ID must not exist yet in the project.
 
 ### ModifyChangeMarkers
@@ -180,6 +180,8 @@ Parameters:
 Returns:
 
 - `executionResults` (ExecutionResults, required)
+
+Grasshopper: `ModifyChangeMarkersComponent`
 
 Example: [archicad-addon/Examples/RevisionManagement/ModifyChangeMarkers.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/RevisionManagement/ModifyChangeMarkers.py): Clouds an area with CreateChangeMarkers, then links the marker to a second, new Change and moves and turns its head with ModifyChangeMarkers. The settings have the keys CreateChangeMarkers takes and GetDetailsOfElements returns; only the given ones are changed. The cloud polygon cannot be changed. The Change IDs must not exist yet.
 
@@ -208,6 +210,19 @@ array of ElementIdOrError: A list of element identifiers or errors.
 
 object: The identifier of an element.
 - `guid` (Guid, required)
+
+### RevisionIssueCustomSchemeItem
+
+object
+- `customSchemeKey` (Guid, required)
+- `customSchemeName` (string, required)
+
+### RevisionIssueCustomSchemeValue
+
+object
+- `customSchemeKey` (Guid)
+- `customSchemeName` (string)
+- `customSchemeValue` (string, required)
 
 ### Guid
 

@@ -44,6 +44,9 @@ class FakeArchicad:
             return {"version": self.archicad, "buildNumber": 7006, "languageCode": "GER"}
         if command == "GetProjectInfo":
             return {"isUntitled": self.untitled}
+        if command == "SetDialogAutoClose":
+            self.auto_close = p["enabled"]
+            return {"success": True}
         if command == "GetElementsByType":
             return {"elements": [{"elementId": {"guid": g}} for g, e in self.elements.items() if e["kind"] == p["elementType"]]}
         if command == "CreateWalls":
@@ -126,6 +129,19 @@ class EngineTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             r.resolve(data, "x.z")
 
+    def test_resolve_finds_a_key_with_dots(self):
+        # GetElementFields returns every field under its whole path as one key.
+        data = {"elementFields": [{"fields": {"defSegment.zOffset": 0.5, "pen": 3, "cutFillPen": {"value": 7},
+                                              "a.b": {"c": 1}, "a.b.c": 2}},
+                                  {"fields": {"defSegment.zOffset": 0.25}}]}
+        self.assertEqual(r.resolve(data, "elementFields[0].fields.defSegment.zOffset"), 0.5)
+        self.assertEqual(r.resolve(data, "elementFields[0].fields.pen"), 3)
+        self.assertEqual(r.resolve(data, "elementFields[0].fields.cutFillPen.value"), 7)
+        self.assertEqual(r.resolve(data, "elementFields[*].fields.defSegment.zOffset"), [0.5, 0.25])
+        self.assertEqual(r.resolve(data, "elementFields[0].fields.a.b.c"), 2)  # the longest dotted key first
+        with self.assertRaises(KeyError):
+            r.resolve(data, "elementFields[0].fields.defSegment.yOffset")
+
     def test_substitute_keeps_types(self):
         v = {"n": 3, "g": "G-1"}
         self.assertEqual(r.substitute({"a": "${n}", "b": "id ${g}", "c": ["${g}"]}, v), {"a": 3, "b": "id G-1", "c": ["G-1"]})
@@ -144,6 +160,14 @@ class EngineTest(unittest.TestCase):
         self.assertTrue(rows["contains"]["ok"])
         self.assertFalse(rows["unknown"]["ok"])
         self.assertIn("unknown variable", rows["unknown"]["detail"])
+
+    def test_contains_finds_a_text_or_a_list_item(self):
+        self.assertTrue(r.compare("railing 12", {"contains": "12"})[0])
+        self.assertTrue(r.compare([3, 7, 9], {"contains": 7})[0])
+        self.assertTrue(r.compare(["a", "b"], {"contains": "b"})[0])
+        self.assertFalse(r.compare([3, 9], {"contains": 7})[0])
+        self.assertFalse(r.compare(12, {"contains": 1})[0])
+        self.assertFalse(r.compare("12", {"contains": 1})[0])
 
     def test_expressions_allow_arithmetic_only(self):
         self.assertAlmostEqual(r.evaluate("(${a} - ${b}) * 2", {"a": 5, "b": 1.5}), 7.0)
@@ -172,6 +196,7 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertFalse(rows[0]["ok"])
         self.assertIn("not untitled", rows[0]["detail"])
+        self.assertIn("File > New", rows[0]["detail"])  # says how to get a project it runs in
 
     def test_skips_checks_for_newer_tapir(self):
         rows, _ = r.run_checks(FakeArchicad(version="1.5.9"), [c for c in CHECKS if "story_index" in c.name])
@@ -185,6 +210,45 @@ class EngineTest(unittest.TestCase):
         self.assertIn("needs Archicad 27, running 26", rows[0]["detail"])
         rows, _ = r.run_checks(FakeArchicad(archicad=27), [spec])
         self.assertNotIn("minArchicad", [row["what"] for row in rows])
+
+    def test_dialogs_close_by_themselves_in_every_check_of_the_runners_archicad(self):
+        # A check may turn the auto close off in its teardown: it is on again before the next check.
+        folder = Path(tempfile.mkdtemp())
+        specs = []
+        for n in (1, 2):
+            spec = folder / f"c{n}.json"
+            spec.write_text(json.dumps({"title": f"c{n}", "steps": [],
+                                        "teardown": [{"command": "SetDialogAutoClose", "params": {"enabled": False}}]}),
+                            encoding="utf-8")
+            specs.append(spec)
+        fake = FakeArchicad()
+        r.run_checks(fake, specs, close_dialogs=True)
+        turned_on = [i for i, c in enumerate(fake.calls) if c == "SetDialogAutoClose"]
+        self.assertEqual(len(turned_on), 4)  # on, off (teardown), on, off
+        self.assertLess(turned_on[1], turned_on[2])
+        # Never in the tester's own Archicad ('check').
+        fake = FakeArchicad()
+        r.run_checks(fake, specs[:1])
+        self.assertEqual(fake.calls.count("SetDialogAutoClose"), 1)  # only the check's own teardown
+
+    def test_the_rows_before_archicad_stopped_answering_are_kept(self):
+        # A step times out: the report names that check and step, not only the teardown command that
+        # timed out after it, and gives the Tapir version.
+        spec = Path(tempfile.mkdtemp()) / "stuck.json"
+        spec.write_text(json.dumps({"title": "stuck", "steps": [{"command": "GetStories"}, {"command": "Hang"}],
+                                    "teardown": [{"command": "Hang"}]}), encoding="utf-8")
+        fake = FakeArchicad()
+
+        def send(command, params=None, timeout=None):
+            if command == "Hang":
+                raise r.TapirError("no answer for Hang: timed out")
+            return fake(command, params, timeout)
+        with self.assertRaises(r.TapirError) as raised:
+            r.run_checks(send, [spec])
+        self.assertEqual(raised.exception.version, "1.7.0")
+        self.assertEqual([(row["check"], row["step"], row["what"]) for row in raised.exception.rows],
+                         [("stuck", "#2", "connection")])
+        self.assertIn("Hang", raised.exception.rows[0]["detail"])
 
     def test_report_first_line_is_machine_readable(self):
         rows = [{"check": "c", "step": "s", "what": "w", "ok": True, "detail": "d"},

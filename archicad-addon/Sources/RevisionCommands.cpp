@@ -30,20 +30,7 @@ GS::Optional<GS::UniString> GetRevisionIssuesCommand::GetRawResponseSchema () co
                 "type": "array",
                 "description": "The custom scheme fields of the revision issues (key and name). Present only when the project defines any.",
                 "items": {
-                    "type": "object",
-                    "properties": {
-                        "customSchemeKey": {
-                            "$ref": "#/Guid"
-                        },
-                        "customSchemeName": {
-                            "type": "string"
-                        }
-                    },
-                    "additionalProperties": false,
-                    "required": [
-                        "customSchemeKey",
-                        "customSchemeName"
-                    ]
+                    "$ref": "#/RevisionIssueCustomSchemeItem"
                 }
             }
         },
@@ -164,22 +151,7 @@ GS::Optional<GS::UniString> ModifyRevisionIssuesCommand::GetInputParametersSchem
                             "type": "array",
                             "description": "The custom scheme fields to set. A field is addressed by its key (as GetRevisionIssues returns it) or by its name; the fields not listed keep their values.",
                             "items": {
-                                "type": "object",
-                                "properties": {
-                                    "customSchemeKey": {
-                                        "$ref": "#/Guid"
-                                    },
-                                    "customSchemeName": {
-                                        "type": "string"
-                                    },
-                                    "customSchemeValue": {
-                                        "type": "string"
-                                    }
-                                },
-                                "additionalProperties": false,
-                                "required": [
-                                    "customSchemeValue"
-                                ]
+                                "$ref": "#/RevisionIssueCustomSchemeValue"
                             }
                         }
                     },
@@ -669,6 +641,19 @@ GS::ObjectState GetRevisionChangesOfElementsCommand::Execute (const GS::ObjectSt
     for (const API_Guid& elemId : elementIds) {
         GS::Array<GS::UniString> changeIds;
         GSErrCode err = ACAPI_Revision_GetRVMElemChangeIds (&elemId, &changeIds);
+
+        // ACAPI_Revision_GetRVMElemChangeIds does not report the Change a Change Marker is
+        // linked to (#3528), so the marker's own link is added.
+        API_Element element = {};
+        element.header.guid = elemId;
+        if (ACAPI_Element_Get (&element) == NoError && GetElemTypeId (element.header) == API_ChangeMarkerID) {
+            const GS::UniString markerChangeId (element.changeMarker.changeId);
+            if (!markerChangeId.IsEmpty () && !changeIds.Contains (markerChangeId)) {
+                changeIds.Push (markerChangeId);
+            }
+            err = NoError;
+        }
+
         if (err != NoError) {
             revisionChangesOfElements (CreateErrorResponse (err, "Failed to retrive changes of elements."));
             continue;

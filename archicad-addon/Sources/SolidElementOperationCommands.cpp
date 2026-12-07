@@ -40,6 +40,8 @@ static GS::UniString SolidLinkCreateErrorMessage (GSErrCode err)
             return prefix + " Archicad does not accept this operation for a solid element link.";
         case APIERR_REFUSEDPAR:
             return prefix + " Hotlinked elements cannot be linked.";
+        case APIERR_NO3D:
+            return prefix + " targetId or operatorId is an element without a 3D body of its own. Of an MEP route, the routing element (the whole route) or one of its rigid segments can be linked, a routing segment cannot.";
         case APIERR_BADDATABASE:
         case APIERR_NOTMINE:
             return prefix + " Archicad cannot change these elements in the current database, or a Teamwork element is not reserved.";
@@ -404,17 +406,7 @@ GS::Optional<GS::UniString> CreateSolidOperationsCommand::GetRawResponseSchema (
                     "type": "object",
                     "oneOf": [
                         {
-                            "type": "object",
-                            "properties": {
-                                "elements": {
-                                    "$ref": "#/Elements",
-                                    "description": "The morphs created by the operation."
-                                }
-                            },
-                            "additionalProperties": false,
-                            "required": [
-                                "elements"
-                            ]
+                            "$ref": "#/SolidOperationResult"
                         },
                         {
                             "$ref": "#/ErrorItem"
@@ -1243,20 +1235,7 @@ GS::Optional<GS::UniString> UnmergeElementsCommand::GetInputParametersSchema () 
                 "type": "array",
                 "description": "The pairs of merged elements to separate. The order within a pair does not matter.",
                 "items": {
-                    "type": "object",
-                    "properties": {
-                        "elementId1": {
-                            "$ref": "#/ElementId"
-                        },
-                        "elementId2": {
-                            "$ref": "#/ElementId"
-                        }
-                    },
-                    "additionalProperties": false,
-                    "required": [
-                        "elementId1",
-                        "elementId2"
-                    ]
+                    "$ref": "#/ElementUnmergePair"
                 }
             }
         },

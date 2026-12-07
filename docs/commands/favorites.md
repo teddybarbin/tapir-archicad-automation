@@ -117,7 +117,7 @@ Example: [archicad-addon/Examples/Favorites/CreateFavoritesFromElements.py](http
 
 ### ImportFavorites
 
-Import Favorites from a .prefs file or folder into the current project. From Archicad 29 they can also be imported from a folder of Favorite files (xml format, all of them or the given fileNames) or from a legacy .prf file (legacyPRF format), with the conflict policies Error, Skip, OverwriteExisting and RenameNew. In a Teamwork project the Favorites lockable object set must be reserved first (see ReserveLockableObjectSet).
+Import Favorites from a .prefs file or folder into the current project. From Archicad 29 they can also be imported from a folder of Favorite files (xml format, all of them or the given fileNames) or from a legacy .prf file (legacyPRF format), with the conflict policies Error, Skip, OverwriteExisting and RenameNew. The answer says whether the import succeeded and names the Favorites it added to the project. In a Teamwork project the Favorites lockable object set must be reserved first (see ReserveLockableObjectSet).
 
 Group: Favorites Commands. Added in Tapir 1.5.0. Docs: https://archicad-api.com/archicad-addon/#ImportFavorites
 
@@ -132,7 +132,9 @@ Parameters:
 
 Returns:
 
-- `firstConflictName` (string): Set when conflictPolicy=Error and a name collided; absent otherwise.
+- `success` (boolean, required): True when the Favorites were imported. False when conflictPolicy=Error with the prefs format stopped the import on a name that already exists (firstConflictName); nothing was imported then.
+- `addedFavoriteNames` (array of string): Set when success is true: the names of the Favorites the project has after the import and did not have before it, sorted. A Favorite that replaced one of the same name (Overwrite, OverwriteExisting) is not listed, and one RenameNew or Append renamed is listed under its new name.
+- `firstConflictName` (string): Set when conflictPolicy=Error with the prefs format and a name collided (success is false then); absent otherwise.
 
 Grasshopper: `ImportFavoritesComponent`
 
@@ -140,25 +142,25 @@ Example: [archicad-addon/Examples/Favorites/ImportFavorites.py](https://github.c
 
 ### ExportFavorites
 
-Export the project's Favorites to a .prefs file or folder. From Archicad 29 they can also be exported to a folder of Favorite files (xml format) or to a legacy .prf file (legacyPRF format). With overwrite false an export to a single file refuses to replace an existing file.
+Export the project's Favorites to a .prefs file or folder. From Archicad 29 they can also be exported to a folder of Favorite files (xml format) or to a legacy .prf file (legacyPRF format). Archicad 29 writes a folder with the prefs format even at a .prefs path; ImportFavorites reads it back. With overwrite false an export to a single file refuses to replace an existing file.
 
 Group: Favorites Commands. Added in Tapir 1.5.0. Docs: https://archicad-api.com/archicad-addon/#ExportFavorites
 
 Parameters:
 
-- `path` (string, required): Absolute path on the AC host. With the prefs format: if extension matches the Favorite binary format (.prefs), writes a single file; otherwise treats as folder. With the xml format: the folder to write the Favorite files to. With the legacyPRF format: the .prf file to write.
+- `path` (string, required): Absolute path on the AC host. With the prefs format: Archicad writes a single file when the path has the extension of its Favorite binary file, otherwise a folder of that name. Archicad 29 creates a folder even at a .prefs path (seen with build 3200, #3087); ImportFavorites with the prefs format reads that folder back, and the legacyPRF format writes a single file. With the xml format: the folder to write the Favorite files to. With the legacyPRF format: the .prf file to write.
 - `names` (array of string): Optional subset of Favorites to export. Default: export all.
 - `format` (FavoriteExportFormat): prefs (the default) works in every Archicad version. xml exports each Favorite to its own file in the folder, and legacyPRF exports to a Favorites file of earlier Archicad versions; these two require Archicad 29 or newer.
-- `overwrite` (boolean): Optional, true by default: an existing file is overwritten. false refuses to export when a file already exists at path, and writes nothing. It needs an export to a single file (prefs format with a .prefs path, or legacyPRF format); with an export to a folder it is an error, as the names of the files written there are Archicad's.
+- `overwrite` (boolean): Optional, true by default: an existing file is overwritten. false refuses to export when a file or folder already exists at path, and writes nothing. It needs an export to a single file (prefs format with a .prefs path, or legacyPRF format); with an export to a folder it is an error, as the names of the files written there are Archicad's.
 
 
 Grasshopper: `ExportFavoritesComponent`
 
-Example: [archicad-addon/Examples/Favorites/ExportFavorites.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Favorites/ExportFavorites.py): Exports the Wall Favorites of the project to a .prefs file with ExportFavorites. Needs a Wall Favorite. The file is written into a new temporary folder.
+Example: [archicad-addon/Examples/Favorites/ExportFavorites.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Favorites/ExportFavorites.py): Exports the Wall Favorites of the project to a .prefs file with ExportFavorites. Needs a Wall Favorite. The file is written into a new temporary folder. Archicad 29 writes a folder of that name instead of a single file; ImportFavorites reads either back.
 
 ### ApplyFavoritesToElements
 
-Apply the given favorites to existing elements. Only settings-type parameters are changed - geometry (position, floor, and dimensions such as a Wall's height) is left untouched, so applying a Favorite never moves the target element. A Window or Door keeps its wall, marker and placement, and takes the Favorite's library part and parameters, size included. For the hierarchical types (Stair, Railing, Curtain Wall) the settings of the sub-elements are not applied, because they are inseparable from the Favorite's own geometry. The cross section of a Column or Beam is a Favorite setting and is applied too. By default settings, classifications, categories and properties are all applied; each can be opted out of individually. keepFields lists fields of the target (its ID, layer, an opening's width, height and sill height, a Wall's reference line location, height and top link, a Column's height, top link and cross section width and depth, a Beam's cross section width and height) that are copied back after the Favorite has been applied, so that e.g. only the library part or the wall type changes. settingGroups is the positive list instead: e.g. only FloorPlanAndSection applies just the pens, line types, story visibility and cut and cover fills of a Column or Beam, and nothing else of the Favorite. With favorite instead of favoritesToApply, one Favorite is read once and applied to the given elements, or to every element of its type that matches the filter.
+Apply the given favorites to existing elements. The position and home story of the target are left untouched, so applying a Favorite never moves the target element. The height and top link of a Wall or Column are Favorite settings and are applied like in Archicad, unless keepFields keeps them. A Window or Door keeps its wall, marker and placement, and takes the Favorite's library part and parameters, size included. For the hierarchical types (Stair, Railing, Curtain Wall) the settings of the sub-elements are not applied, because they are inseparable from the Favorite's own geometry. The cross section of a Column or Beam is a Favorite setting and is applied too. By default settings, classifications, categories and properties are all applied; each can be opted out of individually. keepFields lists fields of the target (its ID, layer, an opening's width, height and sill height, a Wall's reference line location, height and top link, a Column's height, top link and cross section width and depth, a Beam's cross section width and height) that are copied back after the Favorite has been applied, so that e.g. only the library part or the wall type changes. settingGroups is the positive list instead: e.g. only FloorPlanAndSection applies just the pens, line types, story visibility and cut and cover fills of a Column or Beam, and nothing else of the Favorite. With favorite instead of favoritesToApply, one Favorite is read once and applied to the given elements, or to every element of its type that matches the filter.
 
 Group: Favorites Commands. Added in Tapir 1.5.4. Docs: https://archicad-api.com/archicad-addon/#ApplyFavoritesToElements
 
@@ -168,12 +170,12 @@ Parameters:
 - `favorite` (string): The name of one Favorite to apply to many elements, instead of favoritesToApply: to the given elements, or without elements to every element of the Favorite's type that matches the filter. The Favorite is read only once. Needs elements or filter.
 - `elements` (Elements): The elements to apply the single favorite to, one execution result each, in the same order. Only with favorite.
 - `filter` (ElementTypeFloorLayerFilter): Server-side element filter for the single favorite. Without elements the favorite is applied to every element of its type that matches it; an element of elements that does not match it gets a failed execution result. Only with favorite.
-- `applySettings` (boolean): Whether to apply the Favorite's settings-type parameters (structure, materials, pens, etc.). Geometry (position, floor, and dimensions such as a Wall's height) is never applied - the element stays on its own home story - except that a Window or Door takes the Favorite's library part and parameters, size included, while keeping its wall, marker and placement. A Stair keeps its own baseline and flight width. For the hierarchical types (Stair, Railing, Curtain Wall) the settings of the sub-elements are not applied, because they are inseparable from the Favorite's own geometry. A Dimension's text size, text pen and text frame are not changed (tested in Archicad 28): the dimension creation commands take textHeight, textPen and textFrame for them. Default is true.
+- `applySettings` (boolean): Whether to apply the Favorite's settings-type parameters (structure, materials, pens, etc.). The position and the home story are never applied - the element is not moved and stays on its own home story. The height, top link (relativeTopStory, topOffset) and reference line location of a Wall, and the height and top link of a Column, are settings of the Favorite and are applied; keepFields keeps them. A Window or Door takes the Favorite's library part and parameters, size included, while keeping its wall, marker and placement. A Stair keeps its own baseline and flight width. For the hierarchical types (Stair, Railing, Curtain Wall) the settings of the sub-elements are not applied, because they are inseparable from the Favorite's own geometry. A Dimension's text size, text pen and text frame are not changed (tested in Archicad 28): the dimension creation commands take textHeight, textPen and textFrame for them. Default is true.
 - `applyClassifications` (boolean): Whether to apply the Favorite's classifications. Default is true.
 - `applyCategories` (boolean): Whether to apply the Favorite's element categories (e.g. IFC categories). Default is true.
 - `applyProperties` (boolean): Whether to apply the Favorite's property values. Default is true.
 - `keepFields` (array of FavoriteKeepField): Fields of the target element to keep: after the Favorite has been applied, they are copied back from the target as it was before, so only the Favorite's other settings (e.g. its library part or wall type) take effect. 'id' and 'layerIndex' apply to every element type; 'width', 'height' and 'sillHeight' to a Window or Door ('width' and 'height' also to a Skylight); 'height', 'topOffset' and 'relativeTopStory' to a Wall or Column; 'referenceLineLocation' to a Wall; 'width' and 'depth' (the cross section) to a Column, and 'width' and 'height' (the cross section) to a Beam. The cross section of a Column or Beam is a Favorite setting and is applied unless it is kept. A field the target's type does not have is ignored. To keep a Wall's or Column's top exactly as it was, keep 'height', 'relativeTopStory' and 'topOffset' together - a kept 'height' alone is recomputed by Archicad while the Favorite's relativeTopStory links the top to a story. Default: nothing is kept.
-- `settingGroups` (array of string ("FloorPlanAndSection", "ClassificationAndProperties")): Apply only these panels of the Favorite's settings dialog, and nothing else of it - a positive list instead of keepFields. 'FloorPlanAndSection' applies the Floor Plan and Section settings: story visibility (Show on Stories), floor plan display and projection, the pens and line types of the cut, uncut, overhead and hidden lines (a Beam's reference axis too), the cut fill pens and the cover fill; geometry, size, cross section, building material, profile, layer and the other panels stay the target's. It is supported for Column and Beam elements; another element type gets a failed execution result and is left unchanged. 'ClassificationAndProperties' applies the Favorite's classifications, element categories (e.g. structural function) and property values, each still only when its own apply flag is not false; without it in the list none of them is applied. applySettings false turns 'FloorPlanAndSection' off. keepFields still applies. Default: the whole Favorite is applied as described for applySettings.
+- `settingGroups` (array of FavoriteSettingGroup): Apply only these panels of the Favorite's settings dialog, and nothing else of it - a positive list instead of keepFields. 'FloorPlanAndSection' applies the Floor Plan and Section settings: story visibility (Show on Stories), floor plan display and projection, the pens and line types of the cut, uncut, overhead and hidden lines (a Beam's reference axis too), the cut fill pens and the cover fill; geometry, size, cross section, building material, profile, layer and the other panels stay the target's. It is supported for Column and Beam elements; another element type gets a failed execution result and is left unchanged. 'ClassificationAndProperties' applies the Favorite's classifications, element categories (e.g. structural function) and property values, each still only when its own apply flag is not false; without it in the list none of them is applied. applySettings false turns 'FloorPlanAndSection' off. keepFields still applies. Default: the whole Favorite is applied as described for applySettings.
 
 Returns:
 
@@ -273,14 +275,14 @@ Example: [archicad-addon/Examples/Favorites/ReadFavoritesFile.py](https://github
 
 ### CreateFavoriteFolder
 
-Creates a folder in the Favorites palette, in the parent folder given by its path. Returns the new folder. Available from Archicad 29.
+Creates a folder in the Favorites palette, in the parent folder given by its path. Returns the new folder. A name a folder in the parent folder already has is refused. Available from Archicad 29.
 
 Group: Favorites Commands. Added in Tapir 1.8.0. Docs: https://archicad-api.com/archicad-addon/#CreateFavoriteFolder
 
 Parameters:
 
 - `parentPath` (array of string, required): The path of the folder to create the new folder in, in the format GetFavoriteFolders returns: the folder names from the root down. Empty for the root folder.
-- `name` (string, required): The name of the new folder.
+- `name` (string, required): The name of the new folder. A name a folder in the parent folder already has is refused with an error, as RenameFavoriteFolder does.
 
 Returns:
 
@@ -378,9 +380,7 @@ Group: Favorites Commands. Added in Tapir 1.8.0. Docs: https://archicad-api.com/
 Parameters:
 
 - `favoriteName` (string, required): The name of the Favorite to change.
-- `source` (object, required): Where the new settings of the Favorite come from: exactly one of favoriteName and toolDefault.
-  - `favoriteName` (string): Take the settings of this Favorite.
-  - `toolDefault` (string ("Opening")): Take the current settings of this tool.
+- `source` (FavoriteSettingsSource, required): Where the new settings of the Favorite come from: exactly one of favoriteName and toolDefault.
 
 
 Grasshopper: `ChangeFavoriteComponent`
@@ -534,6 +534,39 @@ object
 
 object: The identifier of an element.
 - `guid` (Guid, required)
+
+### FavoriteProperty
+
+object
+- `propertyId` (PropertyId, required)
+- `propertyName` (string, required)
+- `status` (FavoritePropertyStatus, required)
+- `isDefault` (boolean, required): True if the value is the default value of the property.
+- `propertyValue` (PropertyValue)
+- `error` (Error)
+
+### FavoritePropertyStatus
+
+string ("HasValue", "NotEvaluated", "NotAvailable"): The evaluation status of the value. propertyValue is only present for HasValue.
+
+### FavoriteCategoryValue
+
+object
+- `categoryId` (GuidId, required)
+- `categoryName` (string, required)
+- `categoryValueId` (GuidId, required)
+- `categoryValueName` (string, required)
+
+### FavoritePropertyValue
+
+object
+- `propertyId` (PropertyId, required)
+- `propertyValue` (PropertyValue)
+- `error` (Error)
+
+### FavoriteSettingGroup
+
+string ("FloorPlanAndSection", "ClassificationAndProperties")
 
 ### GuidId
 
@@ -703,18 +736,8 @@ object
 - `favorite` (string, required): The name of the favorite.
 - `elementType` (string, required): The element type of the favorite, as in GetFavoritesByType.
 - `classifications` (array of ClassificationIdArrayItem, required): The classifications the favorite applies, one per classification system.
-- `properties` (array of object, required): The property values stored in the favorite.
-  - `propertyId` (PropertyId, required)
-  - `propertyName` (string, required)
-  - `status` (string ("HasValue", "NotEvaluated", "NotAvailable"), required): The evaluation status of the value. propertyValue is only present for HasValue.
-  - `isDefault` (boolean, required): True if the value is the default value of the property.
-  - `propertyValue` (PropertyValue)
-  - `error` (Error)
-- `categoryValues` (array of object, required): The element category values (e.g. Structural Function, Position, Renovation Status) stored in the favorite.
-  - `categoryId` (GuidId, required)
-  - `categoryName` (string, required)
-  - `categoryValueId` (GuidId, required)
-  - `categoryValueName` (string, required)
+- `properties` (array of FavoriteProperty, required): The property values stored in the favorite.
+- `categoryValues` (array of FavoriteCategoryValue, required): The element category values (e.g. Structural Function, Position, Renovation Status) stored in the favorite.
 
 ### FavoriteFromElement
 
@@ -741,17 +764,14 @@ object: The identifier of the element and the name of the Favorite to apply to i
 
 object
 - `name` (string, required): The name of the Favorite.
-- `folderPath` (array of string, required): The path of the folder the Favorite is in, as Archicad gives it. Empty for the root folder.
+- `folderPath` (array of string, required): The folder the Favorite is in, the folder names from the root of the Favorites palette down, without the root itself, in the form the folder commands take (e.g. the folderPath of GetFavoriteContents). Empty for the root folder.
 - `classifications` (ClassificationIdsOrErrors, required): The classifications stored with the Favorite, in the format of GetClassificationsOfElements.
 - `categoryValues` (array of object, required): The element category values stored with the Favorite, in the format of GetCategoryValuesOfElements.
   - `type` (ElementCategoryType, required)
   - `categoryId` (ElementCategoryId, required)
   - `categoryValueId` (ElementCategoryValueId, required)
   - `name` (string, required): The localized name of the value, for display only.
-- `properties` (array of object, required): The property values stored with the Favorite. Each has propertyValue, in the format of GetPropertyValuesOfElements, or an error when its value cannot be read.
-  - `propertyId` (PropertyId, required)
-  - `propertyValue` (PropertyValue)
-  - `error` (Error)
+- `properties` (array of FavoritePropertyValue, required): The property values stored with the Favorite. Each has propertyValue, in the format of GetPropertyValuesOfElements, or an error when its value cannot be read.
 
 ### FavoriteNameAndFolder
 

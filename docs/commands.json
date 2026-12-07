@@ -19,7 +19,7 @@
     "Application Commands"
    ],
    "slug": "application",
-   "commandCount": 42,
+   "commandCount": 43,
    "json": "https://archicad-api.com/commands/application.json",
    "markdown": "https://archicad-api.com/commands/application.md"
   },
@@ -46,7 +46,7 @@
     "Element Commands"
    ],
    "slug": "element",
-   "commandCount": 198,
+   "commandCount": 206,
    "json": "https://archicad-api.com/commands/element.json",
    "markdown": "https://archicad-api.com/commands/element.md"
   },
@@ -91,7 +91,7 @@
     "Attribute Commands"
    ],
    "slug": "attribute",
-   "commandCount": 70,
+   "commandCount": 71,
    "json": "https://archicad-api.com/commands/attribute.json",
    "markdown": "https://archicad-api.com/commands/attribute.md"
   },
@@ -227,7 +227,7 @@
     "Developer Commands"
    ],
    "slug": "developer",
-   "commandCount": 1,
+   "commandCount": 2,
    "json": "https://archicad-api.com/commands/developer.json",
    "markdown": "https://archicad-api.com/commands/developer.md"
   }
@@ -612,6 +612,15 @@
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetDialogAutoClose"
   },
   {
+   "name": "ExecuteCommands",
+   "group": "Application Commands",
+   "version": "2.2.0",
+   "description": "Runs several Tapir commands, in order, as one undo step: one Undo in Archicad takes them all back.",
+   "groupFile": "https://archicad-api.com/commands/application.json",
+   "groupMarkdown": "https://archicad-api.com/commands/application.md",
+   "docsUrl": "https://archicad-api.com/archicad-addon/#ExecuteCommands"
+  },
+  {
    "name": "GetProjectInfo",
    "group": "Project Commands",
    "version": "0.1.0",
@@ -786,7 +795,7 @@
    "name": "GetAllAutoTextKeys",
    "group": "Project Commands",
    "version": "2.0.0",
-   "description": "Retrieves every autotext key Archicad knows (not only the property-based ones returned by GetAutoTextKeys) with its current value, resolved without an element context.",
+   "description": "Retrieves the autotext keys Archicad resolves without a context (Project Info, date and similar autotexts), each with its current value.",
    "groupFile": "https://archicad-api.com/commands/project.json",
    "groupMarkdown": "https://archicad-api.com/commands/project.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetAllAutoTextKeys"
@@ -921,7 +930,7 @@
    "name": "GetHotlinkSourceStatus",
    "group": "Project Commands",
    "version": "1.8.0",
-   "description": "Tells for each hotlink source file whether it is available, missing, not accessible, incompatible or offline.",
+   "description": "Tells for each source file of a hotlink of the project (the locations GetHotlinks returns) whether it is available, missing, not accessible, incompatible or offline; any other path gets an error item.",
    "groupFile": "https://archicad-api.com/commands/project.json",
    "groupMarkdown": "https://archicad-api.com/commands/project.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetHotlinkSourceStatus"
@@ -1074,7 +1083,7 @@
    "name": "GetProjectPreferences",
    "group": "Project Commands",
    "version": "1.7.3",
-   "description": "Gets pages of the project preferences (Options > Project Preferences): the working units, the dimensions, the calculation units, the zones and the reference levels, and the Floor Plan Cut Plane Settings.",
+   "description": "Gets pages of the project preferences (Options > Project Preferences): the working units, the dimensions, the calculation units, the calculation rules (conditional element rules and insulation and air fills), the zones, the reference levels, the legacy settings, the layouts settings and the data safety settings (the temporary folder), the Floor Plan Cut Plane Settings, and the Imaging and Calculation page of the Work Environment.",
    "groupFile": "https://archicad-api.com/commands/project.json",
    "groupMarkdown": "https://archicad-api.com/commands/project.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetProjectPreferences"
@@ -1083,7 +1092,7 @@
    "name": "SetProjectPreferences",
    "group": "Project Commands",
    "version": "1.7.3",
-   "description": "Changes pages of the project preferences (Options > Project Preferences): the working units, the dimensions, the calculation units, the zones and the reference levels, and the Floor Plan Cut Plane Settings.",
+   "description": "Changes pages of the project preferences (Options > Project Preferences): the working units, the dimensions, the calculation units, the calculation rules, the zones, the reference levels, the legacy settings and the layouts settings, the Floor Plan Cut Plane Settings, and the Imaging and Calculation page of the Work Environment.",
    "groupFile": "https://archicad-api.com/commands/project.json",
    "groupMarkdown": "https://archicad-api.com/commands/project.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#SetProjectPreferences"
@@ -1137,7 +1146,7 @@
    "name": "SetPlaceSettings",
    "group": "Project Commands",
    "version": "1.8.0",
-   "description": "Changes the place settings of the project: location (longitude, latitude, altitude, north), date, time, summer time and time zone.",
+   "description": "Changes the place settings of the project: location (longitude and latitude in degrees, altitude in meters, north in radians), date, time, summer time and time zone.",
    "groupFile": "https://archicad-api.com/commands/project.json",
    "groupMarkdown": "https://archicad-api.com/commands/project.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#SetPlaceSettings"
@@ -1182,7 +1191,7 @@
    "name": "CalculateSunPosition",
    "group": "Project Commands",
    "version": "1.8.0",
-   "description": "Calculates the sun position (azimuth and altitude in degrees) for a date and time, at the project location unless another one is given, without changing the project.",
+   "description": "Calculates the sun position (azimuth and altitude in degrees; the azimuth counted counterclockwise, not clockwise like a compass bearing, and turned by the location's north) for a date and time, at the project location unless another one is given, without changing the project.",
    "groupFile": "https://archicad-api.com/commands/project.json",
    "groupMarkdown": "https://archicad-api.com/commands/project.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#CalculateSunPosition"
@@ -1285,6 +1294,33 @@
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetAllElements"
+  },
+  {
+   "name": "GetModelSummary",
+   "group": "Element Commands",
+   "version": "2.2.0",
+   "description": "Returns in one small answer what the current database (or the given databases) holds: the number of elements per type, per home story, per layer and per renovation status, with includeClassifications per classification item, and with groupByProperties per value of the given properties.",
+   "groupFile": "https://archicad-api.com/commands/element.json",
+   "groupMarkdown": "https://archicad-api.com/commands/element.md",
+   "docsUrl": "https://archicad-api.com/archicad-addon/#GetModelSummary"
+  },
+  {
+   "name": "GetPropertyValueSummary",
+   "group": "Element Commands",
+   "version": "2.2.0",
+   "description": "Returns, per given property, the distinct values of the elements with the number of elements that have each, the number with an empty value and the number for which the property is not available, plus a few sample elements per value.",
+   "groupFile": "https://archicad-api.com/commands/element.json",
+   "groupMarkdown": "https://archicad-api.com/commands/element.md",
+   "docsUrl": "https://archicad-api.com/archicad-addon/#GetPropertyValueSummary"
+  },
+  {
+   "name": "GetElementTable",
+   "group": "Element Commands",
+   "version": "2.2.0",
+   "description": "Returns chosen columns of elements as a compact table: a header, then one row of strings per element (its guid, then each column: Element ID, type, layer, story, renovation status or any property).",
+   "groupFile": "https://archicad-api.com/commands/element.json",
+   "groupMarkdown": "https://archicad-api.com/commands/element.md",
+   "docsUrl": "https://archicad-api.com/archicad-addon/#GetElementTable"
   },
   {
    "name": "CaptureElementState",
@@ -1494,6 +1530,15 @@
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetSnapPointsOfElements"
   },
   {
+   "name": "GetPolygonVertexIdsOfElements",
+   "group": "Element Commands",
+   "version": "2.0.1",
+   "description": "Gets the polygon vertices of the given elements that have a polygon with vertex IDs (Slabs, Zones, Roofs, Meshes, Fills and others): for each point of the outline and of each hole, in the order GetDetailsOfElements returns them, its coordinate, its index in the element's polygon (inIndex), the vertex ID Archicad stores for it and the edge ID of the edge that starts at it.",
+   "groupFile": "https://archicad-api.com/commands/element.json",
+   "groupMarkdown": "https://archicad-api.com/commands/element.md",
+   "docsUrl": "https://archicad-api.com/archicad-addon/#GetPolygonVertexIdsOfElements"
+  },
+  {
    "name": "ConvertRevealOffsets",
    "group": "Element Commands",
    "version": "1.7.3",
@@ -1614,7 +1659,7 @@
    "name": "GetSurfaceTypesOfElements",
    "group": "Element Commands",
    "version": "1.8.0",
-   "description": "Gets the surface type of every polygon of the 3D model of the given elements, as ACAPI_Polygon_PolygonId2SurfaceType returns it: for each element its polygons with their body index, polygon index, polygon id and the numeric API_SurfaceTypeID value.",
+   "description": "Gets the surface type of every polygon of the 3D model of the given elements, as ACAPI_Polygon_PolygonId2SurfaceType returns it: for each element its polygons with their body index, polygon index, polygon id and the numeric API_SurfaceTypeID value; 0 (not specified) for the polygons of a window, door or other GDL-based element, which have no surface type.",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetSurfaceTypesOfElements"
@@ -1677,7 +1722,7 @@
    "name": "GetElementFieldDefinitions",
    "group": "Element Commands",
    "version": "2.0.1",
-   "description": "Lists every field of an element type's struct in the Archicad API (e.g. API_AngleDimensionType) that GetElementFields reads and SetElementFields writes (and GetFieldsOfElementDefaults and SetFieldsOfElementDefaults in the tool defaults): its path, JSON type, C++ kind, size and whether it is read-only.",
+   "description": "Lists every field of an element type's struct in the Archicad API (e.g. API_AngleDimensionType) that GetElementFields reads and SetElementFields writes (and GetFieldsOfElementDefaults and SetFieldsOfElementDefaults in the tool defaults): its path, JSON type, C++ kind, size and whether it is read-only, with the reason.",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetElementFieldDefinitions"
@@ -1740,7 +1785,7 @@
    "name": "GetConnectedElements",
    "group": "Element Commands",
    "version": "1.1.4",
-   "description": "Gets the elements hosted by (connected to) the given owner elements, filtered to the given element type: for example the Windows or Doors of a Wall, the frames, panels, junctions and accessories of a Curtain Wall, the risers, treads and structures of a Stair, or the posts, rails and panels of a Railing.",
+   "description": "Gets the elements hosted by (connected to) the given owner elements, filtered to the given element type: for example the Windows or Doors of a Wall, the frames, panels, junctions and accessories of a Curtain Wall, the risers, treads and structures of a Stair, or the posts, rails and panels of a Railing, or the segments of a Beam or Column.",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetConnectedElements"
@@ -2091,7 +2136,7 @@
    "name": "GetMarkerParametersOfElements",
    "group": "Element Commands",
    "version": "1.7.1",
-   "description": "Gets the marker library part and the marker's GDL parameters (name, type, value) of the given Window, Door and Change Marker elements.",
+   "description": "Gets the marker library part and the marker's GDL parameters (name, type, value) of the given Window, Door, Skylight and Change Marker elements.",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetMarkerParametersOfElements"
@@ -2100,7 +2145,7 @@
    "name": "SetMarkerParametersOfElements",
    "group": "Element Commands",
    "version": "1.7.1",
-   "description": "Sets the given GDL parameters of the marker of the given Window, Door and Change Marker elements (the marker head of a Change Marker).",
+   "description": "Sets the given GDL parameters of the marker of the given Window, Door, Skylight and Change Marker elements (the marker head of a Change Marker).",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#SetMarkerParametersOfElements"
@@ -2133,6 +2178,24 @@
    "docsUrl": "https://archicad-api.com/archicad-addon/#ChangeLibraryPartOfElements"
   },
   {
+   "name": "GetZoneStampOfDefaults",
+   "group": "Element Commands",
+   "version": "2.0.2",
+   "description": "Returns the zone stamp of the Zone tool defaults, which every new Zone starts from: its library part index, name and main guid, and whether it is missing from the loaded libraries, together with the Zone Category of the defaults and that category's own zone stamp.",
+   "groupFile": "https://archicad-api.com/commands/element.json",
+   "groupMarkdown": "https://archicad-api.com/commands/element.md",
+   "docsUrl": "https://archicad-api.com/archicad-addon/#GetZoneStampOfDefaults"
+  },
+  {
+   "name": "SetZoneStampOfDefaults",
+   "group": "Element Commands",
+   "version": "2.0.2",
+   "description": "Changes the zone stamp and/or the Zone Category of the Zone tool defaults.",
+   "groupFile": "https://archicad-api.com/commands/element.json",
+   "groupMarkdown": "https://archicad-api.com/commands/element.md",
+   "docsUrl": "https://archicad-api.com/archicad-addon/#SetZoneStampOfDefaults"
+  },
+  {
    "name": "GetCalculatedParametersOfCurtainWallSubElements",
    "group": "Element Commands",
    "version": "2.0.0",
@@ -2154,7 +2217,7 @@
    "name": "SetMarkerLibraryPartOfElements",
    "group": "Element Commands",
    "version": "2.0.0",
-   "description": "Changes which library part the marker of the given Window and Door elements uses, given by its name (find the available ones with GetAvailableLibraryParts); only a marker library part for the opening's type is accepted.",
+   "description": "Changes which library part the marker of the given Window, Door and Skylight elements uses, given by its name (find the available ones with GetAvailableLibraryParts); only a marker library part for the opening's type is accepted.",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#SetMarkerLibraryPartOfElements"
@@ -2433,7 +2496,7 @@
    "name": "ModifyAssociativeDimensions",
    "group": "Element Commands",
    "version": "2.0.0",
-   "description": "Changes the settings of existing linear dimensions (the Dimension tool's elements, also in sections): the dimension type, the elevation origin and elevation marker, the line pen, the marker type, pen and size, the text placement method, the text height, pen, frame, font and style (bold, italic, underline) and the witness line form and value, with the same keys as the dimension creation commands.",
+   "description": "Changes the settings of existing linear dimensions (the Dimension tool's elements, also in sections): the dimension type, the elevation origin and elevation marker, the line pen, the marker type, pen and size, the text placement method, the text height, pen, frame, font and style (bold, italic, underline), the text box of the texts (textBox, DimensionNote: angle, background, frame, alignment and leader line style), the drawing order of the texts' fill (textFillOrder, from Archicad 27), the witness line form and value, the witness extension line and the clipping of the dimension and witness lines (witnessExtensionLine, clipDimensionLine, clipWitnessLine, from Archicad 30), the opening heights and the layered element dimensioning, with the same keys as the dimension creation commands.",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#ModifyAssociativeDimensions"
@@ -2603,7 +2666,7 @@
   {
    "name": "CreateMeshes",
    "group": "Element Commands",
-   "version": "1.1.9",
+   "version": "1.2.0",
    "description": "Creates Mesh elements based on the given parameters.",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
@@ -2649,16 +2712,25 @@
    "name": "CreateRadialDimensions",
    "group": "Element Commands",
    "version": "2.0.1",
-   "description": "Creates Radial Dimension elements (the Radial Dimension tool) measuring the radius of an arc, a circle or a curved wall, linked to that element, with the dimension line ending at dimensionLineEnd, optionally based on a Radial Dimension favorite, with the line pen, marker, text height, pen, position and direction, a custom text and the centre mark.",
+   "description": "Creates Radial Dimension elements (the Radial Dimension tool) measuring the radius of an arc, a circle or a curved wall, linked to that element, with the dimension line ending at dimensionLineEnd, optionally based on a Radial Dimension favorite, with the settings ModifyRadialDimensions takes: the line pen, marker, text height, pen, position and direction, measured or custom text, the centre mark, onlyDimensionText, the prefix and the text box of the dimension text (DimensionNote).",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#CreateRadialDimensions"
   },
   {
+   "name": "ModifyRadialDimensions",
+   "group": "Element Commands",
+   "version": "2.0.2",
+   "description": "Changes the settings of existing Radial Dimension elements with the keys CreateRadialDimensions takes and GetDetailsOfElements returns, written by the same code: the line pen, the marker (DimensionMarker), the text height, pen, position and direction, measured or custom text, the centre mark, onlyDimensionText, the prefix (the R of R 7.55) and the text box of the dimension text (DimensionNote).",
+   "groupFile": "https://archicad-api.com/commands/element.json",
+   "groupMarkdown": "https://archicad-api.com/commands/element.md",
+   "docsUrl": "https://archicad-api.com/archicad-addon/#ModifyRadialDimensions"
+  },
+  {
    "name": "ModifyAngleDimensions",
    "group": "Element Commands",
    "version": "2.0.1",
-   "description": "Changes the settings of existing Angle Dimension elements with the keys CreateAngleDimensions takes and GetDetailsOfElements returns: smallArc, the pen, and the text height and pen.",
+   "description": "Changes the settings of existing Angle Dimension elements with the keys CreateAngleDimensions takes and GetDetailsOfElements returns: smallArc, the pen, the text height and pen, onlyDimensionText, the text position and direction, the witness line form and value, the marker (DimensionMarker) and the text box of the dimension text with the style of its leader line (DimensionNote).",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#ModifyAngleDimensions"
@@ -2667,7 +2739,7 @@
    "name": "ModifyLevelDimensions",
    "group": "Element Commands",
    "version": "2.0.0",
-   "description": "Changes existing Level Dimension elements: the position of the marker and the settings CreateLevelDimensions takes (pen, text height, pen, font and style, marker type and size, plus sign, angle, origin, text content (measured or custom text with Autotext keys) of both texts, and from Archicad 29 hide with associated element), with the same keys, and the static level, the Static checkbox (staticLevel) and the owner element (parentElementId, or ownerElementId as GetDetailsOfElements reads it, which does not change the Static checkbox).",
+   "description": "Changes existing Level Dimension elements: the position of the marker and the settings CreateLevelDimensions takes (pen, text height, pen, font and style, marker type and size, plus sign, angle, origin, text content (measured or custom text with Autotext keys) and text box (textBox, secondTextBox) of both texts, and from Archicad 29 hide with associated element), with the same keys, and the static level, the Static checkbox (staticLevel) and the owner element (parentElementId, or ownerElementId as GetDetailsOfElements reads it, which does not change the Static checkbox).",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#ModifyLevelDimensions"
@@ -2775,7 +2847,7 @@
    "name": "ModifyRailings",
    "group": "Element Commands",
    "version": "2.0.0",
-   "description": "Modifies Railing elements in place: the height of all their segments, the bottom offset, the home story, the story visibility (visibility, isAutoOnStoryVisibility; Archicad 29 does not let the automatic story visibility be turned off), the pens of the reference line and the contour, and single segments (height, lateral offset) and nodes (post offset, elevation, whether the pattern continues across the node) by their index in the segments and nodes GetDetailsOfElements returns, and the top rail (visible), rails (visible, relative, horizontal offset, height) and handrails (visible, doubleHandrail, horizontal offset, height) of a segment by their index among that segment's rails and handrails, the pattern of a segment (segments[].pattern: the models of its inner posts, panels and baluster sets and its distribution, which the inner posts, panels and baluster sets the railing has then follow) and the post model of a node (nodes[].post: vertical position).",
+   "description": "Modifies Railing elements in place: the height of all their segments, the bottom offset, the home story, the story visibility (visibility, isAutoOnStoryVisibility; Archicad 29 does not let the automatic story visibility be turned off), the pens of the reference line and the contour, and single segments (height, lateral offset) and nodes (post offset, elevation, whether the pattern continues across the node) by their index in the segments and nodes GetDetailsOfElements returns, and the top rail (visible), rails (visible, relative, horizontal offset, height) and handrails (visible, doubleHandrail, horizontal offset, height) of a segment by their index among that segment's rails and handrails, the pattern of a segment (segments[].pattern: the models of its inner posts, panels and baluster sets, with the panel's library part as a symbolId already used by a railing panel of the project, and its distribution, which the inner posts, panels and baluster sets the railing has then follow) and the post model of a node (nodes[].post: vertical position).",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#ModifyRailings"
@@ -2853,10 +2925,19 @@
    "docsUrl": "https://archicad-api.com/archicad-addon/#ModifyCurtainWallPanels"
   },
   {
+   "name": "ModifyCurtainWallClasses",
+   "group": "Element Commands",
+   "version": "2.2.0",
+   "description": "Edits the frame and panel class defaults of Curtain Walls, picked by classIndex or className: the frame contour of a custom frame class (a 60 mm frame is a1 and a2 of 0.03), and the thickness and the outer, inner and edge surfaces of a panel class.",
+   "groupFile": "https://archicad-api.com/commands/element.json",
+   "groupMarkdown": "https://archicad-api.com/commands/element.md",
+   "docsUrl": "https://archicad-api.com/archicad-addon/#ModifyCurtainWallClasses"
+  },
+  {
    "name": "ModifyStairs",
    "group": "Element Commands",
    "version": "2.0.0",
-   "description": "Modifies Stair elements in place, keeping their baseline and position: the flight width, total height, number of steps, riser height and going with their locks, the top link to a story with its offset, the Rules and Standards (each limit and whether it is applied), the headroom (generation method, height and left and right offset; read back, and one Archicad did not apply is reported as an error), the finish and structure visibility, the extra top and bottom treads, the walking line position and offset, the step numbering, the walking direction, the uniform finish, monolith and draining settings, and for the flights and the landings the tread and riser settings (presence, thickness, offset, nosing, riser cross section and position) and the structure of each side (presence, type, underside shape and thickness, the monolith data of a Monolith structure: thinning, thickness, bottom oversize, building material and fill, surfaces, pens, line types and drainings, and the stringer data of a Side structure: width, height above tread and how it is measured; the monolith and stringer data are read back, and one Archicad did not apply is reported as an error), and the floor plan display: whether it is Custom or by the Model View Options, and for the floor plan and the reflected ceiling plan separately the stories the stair is shown on and whether its walking line, numbering, up/down text, description and structure are shown, the symbol on each story (above, top, middle, bottom and below the relevant stories), the break line (angle, gap and position) and the line type, pen and symbol fill overrides, and the line types, pens and fills of the structure symbols per structure type and view (structureSymbols) and of the monolithic structure per view and visible or hidden part (monolithStructureSymbols), and which structures, fills and monolithic parts are shown on each range of the relevant stories, per view (structureVisibilityOnStories); these are read back, and one Archicad did not apply is reported as an error.",
+   "description": "Modifies Stair elements in place, keeping their baseline and position: the flight width, total height, number of steps, riser height and going with their locks, the top link to a story with its offset, the Rules and Standards (each limit and whether it is applied), the headroom (generation method, height and left and right offset; read back, and one Archicad did not apply is reported as an error), the finish and structure visibility, the extra top and bottom treads, the walking line position and offset, the step numbering, the walking direction (the walking line and the direction are read back, and one Archicad did not apply is reported as an error), the uniform finish, monolith and draining settings, and for the flights and the landings the tread and riser settings (presence, thickness, offset, nosing, riser cross section and position) and the structure of each side (presence, type, underside shape and thickness, the monolith data of a Monolith structure: thinning, thickness, bottom oversize, building material and fill, surfaces, pens, line types and drainings, and the stringer data of a Side structure: width, height above tread and how it is measured; the monolith and stringer data are read back, and one Archicad did not apply is reported as an error), and the floor plan display: whether it is Custom or by the Model View Options, and for the floor plan and the reflected ceiling plan separately the stories the stair is shown on and whether its walking line, numbering, up/down text, description and structure are shown, the symbol on each story (above, top, middle, bottom and below the relevant stories), the break line (angle, gap and position) and the line type, pen and symbol fill overrides, and the line types, pens and fills of the structure symbols per structure type and view (structureSymbols) and of the monolithic structure per view and visible or hidden part (monolithStructureSymbols), and which structures, fills and monolithic parts are shown on each range of the relevant stories, per view (structureVisibilityOnStories); these are read back, and one Archicad did not apply is reported as an error.",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#ModifyStairs"
@@ -3036,7 +3117,7 @@
    "name": "GetProfileValuesOfElements",
    "group": "Element Commands",
    "version": "2.0.1",
-   "description": "Returns the custom profiles walls, beams and columns use, with the values the element gives them: the width and height of the stretched profile and the value of each profile modifier, measured on the stretched profile of the element (one per Profile wall, one per Profile segment of a beam or column).",
+   "description": "Returns the custom profiles walls, beams and columns use, with the values the element gives them: the width and height of the stretched profile and the value of each profile modifier, measured on the stretched profile of the element, or on its original profile when Archicad returns the stretched one without modifiers, or on the profile attribute when Archicad returns no profile of a beam or column segment, or one without its profile attribute and modifiers (one per Profile wall, one per Profile segment of a beam or column).",
    "groupFile": "https://archicad-api.com/commands/element.json",
    "groupMarkdown": "https://archicad-api.com/commands/element.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetProfileValuesOfElements"
@@ -3584,7 +3665,7 @@
   {
    "name": "DeletePropertyGroups",
    "group": "Property Commands",
-   "version": "1.0.9",
+   "version": "1.1.1",
    "description": "Deletes the given Custom Property Groups.",
    "groupFile": "https://archicad-api.com/commands/property.json",
    "groupMarkdown": "https://archicad-api.com/commands/property.md",
@@ -3593,7 +3674,7 @@
   {
    "name": "CreatePropertyDefinitions",
    "group": "Property Commands",
-   "version": "1.0.9",
+   "version": "1.1.1",
    "description": "Creates Custom Property Definitions based on the given parameters.",
    "groupFile": "https://archicad-api.com/commands/property.json",
    "groupMarkdown": "https://archicad-api.com/commands/property.md",
@@ -3602,7 +3683,7 @@
   {
    "name": "DeletePropertyDefinitions",
    "group": "Property Commands",
-   "version": "1.0.9",
+   "version": "1.1.1",
    "description": "Deletes the given Custom Property Definitions.",
    "groupFile": "https://archicad-api.com/commands/property.json",
    "groupMarkdown": "https://archicad-api.com/commands/property.md",
@@ -4201,6 +4282,15 @@
    "groupFile": "https://archicad-api.com/commands/attribute.json",
    "groupMarkdown": "https://archicad-api.com/commands/attribute.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#RenameAttributes"
+  },
+  {
+   "name": "DuplicateAttributes",
+   "group": "Attribute Commands",
+   "version": "2.0.2",
+   "description": "Duplicates attributes of any type that can be created (layers, line types, fills, composites, surfaces, layer combinations, zone categories, profiles, pen tables, MEP systems, operation profiles, building materials), each given by attributeId or by attributeType and attributeIndex, under a new name.",
+   "groupFile": "https://archicad-api.com/commands/attribute.json",
+   "groupMarkdown": "https://archicad-api.com/commands/attribute.md",
+   "docsUrl": "https://archicad-api.com/archicad-addon/#DuplicateAttributes"
   },
   {
    "name": "ModifyLayers",
@@ -4917,7 +5007,7 @@
    "name": "GetLibraryPartPictures",
    "group": "Library Commands",
    "version": "1.8.0",
-   "description": "Gets the preview picture and the GDL pictures of a loaded library part as base64 encoded PNGs, and from Archicad 29 also their dark user interface variants.",
+   "description": "Gets the preview picture and the GDL pictures of a loaded library part, given by its fileName or documentName as returned by GetAvailableLibraryParts, as base64 encoded PNGs, and from Archicad 29 also their dark user interface variants.",
    "groupFile": "https://archicad-api.com/commands/library.json",
    "groupMarkdown": "https://archicad-api.com/commands/library.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetLibraryPartPictures"
@@ -4935,7 +5025,7 @@
    "name": "GetLibraryPartCustomSection",
    "group": "Library Commands",
    "version": "1.8.0",
-   "description": "Gets a custom section of a loaded library part by its section identifier and index: whether it exists, its data version and its content as base64.",
+   "description": "Gets a custom section of a loaded library part by its section identifier and index: whether it exists, its data version (always 0, as Archicad stores none for a custom section) and its content as base64.",
    "groupFile": "https://archicad-api.com/commands/library.json",
    "groupMarkdown": "https://archicad-api.com/commands/library.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetLibraryPartCustomSection"
@@ -5052,7 +5142,7 @@
    "name": "GetLastValidEmbeddedLibraryPartName",
    "group": "Library Commands",
    "version": "2.0.0",
-   "description": "Gets the name and file path of the last valid library part of the embedded library.",
+   "description": "Gets the file path of the last valid library part of the embedded library with the given name, or an error when the embedded library has none of that name.",
    "groupFile": "https://archicad-api.com/commands/library.json",
    "groupMarkdown": "https://archicad-api.com/commands/library.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetLastValidEmbeddedLibraryPartName"
@@ -5511,7 +5601,7 @@
    "name": "GetViewSettings",
    "group": "Navigator Commands",
    "version": "1.1.4",
-   "description": "Gets the view settings of navigator items",
+   "description": "Gets the view settings of navigator items, including a view's own (custom) layer states",
    "groupFile": "https://archicad-api.com/commands/navigator.json",
    "groupMarkdown": "https://archicad-api.com/commands/navigator.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetViewSettings"
@@ -5601,7 +5691,7 @@
    "name": "GetView2DTransformations",
    "group": "Navigator Commands",
    "version": "1.1.7",
-   "description": "Get zoom and rotation of 2D views",
+   "description": "Get the zoom and rotation of 2D windows.",
    "groupFile": "https://archicad-api.com/commands/navigator.json",
    "groupMarkdown": "https://archicad-api.com/commands/navigator.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetView2DTransformations"
@@ -5916,7 +6006,7 @@
    "name": "CreateSections",
    "group": "Navigator Commands",
    "version": "1.5.0",
-   "description": "Creates Section elements on the floor plan.",
+   "description": "Creates Section elements on the floor plan, from any window.",
    "groupFile": "https://archicad-api.com/commands/navigator.json",
    "groupMarkdown": "https://archicad-api.com/commands/navigator.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#CreateSections"
@@ -5925,7 +6015,7 @@
    "name": "ModifySections",
    "group": "Navigator Commands",
    "version": "2.0.0",
-   "description": "Changes the name and the reference ID of Section and Elevation elements, which the Project Map and the markers show, and moves their section line (startCoordinate, endCoordinate) and depth line (depth, only with the horizontal range Limited, which SetSectionsAndElevationsDetails sets).",
+   "description": "Changes the name and the reference ID of Section and Elevation elements, which the Project Map and the markers show, and moves their section line (startCoordinate, endCoordinate, which move the ends of a staggered line along its first and last segment, or every point with mainCoordinates) and depth line (depth, only with the horizontal range Limited, which SetSectionsAndElevationsDetails sets).",
    "groupFile": "https://archicad-api.com/commands/navigator.json",
    "groupMarkdown": "https://archicad-api.com/commands/navigator.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#ModifySections"
@@ -6230,7 +6320,7 @@
   {
    "name": "GetRevisionIssues",
    "group": "Revision Management Commands",
-   "version": "1.1.9",
+   "version": "1.2.0",
    "description": "Retrieves all issues.",
    "groupFile": "https://archicad-api.com/commands/revision-management.json",
    "groupMarkdown": "https://archicad-api.com/commands/revision-management.md",
@@ -6248,7 +6338,7 @@
   {
    "name": "GetRevisionChanges",
    "group": "Revision Management Commands",
-   "version": "1.1.9",
+   "version": "1.2.0",
    "description": "Retrieves all changes.",
    "groupFile": "https://archicad-api.com/commands/revision-management.json",
    "groupMarkdown": "https://archicad-api.com/commands/revision-management.md",
@@ -6266,7 +6356,7 @@
   {
    "name": "GetDocumentRevisions",
    "group": "Revision Management Commands",
-   "version": "1.1.9",
+   "version": "1.2.0",
    "description": "Retrieves all document revisions.",
    "groupFile": "https://archicad-api.com/commands/revision-management.json",
    "groupMarkdown": "https://archicad-api.com/commands/revision-management.md",
@@ -6275,7 +6365,7 @@
   {
    "name": "GetCurrentRevisionChangesOfLayouts",
    "group": "Revision Management Commands",
-   "version": "1.1.9",
+   "version": "1.2.0",
    "description": "Retrieves all changes belong to the last revision of the given layouts.",
    "groupFile": "https://archicad-api.com/commands/revision-management.json",
    "groupMarkdown": "https://archicad-api.com/commands/revision-management.md",
@@ -6284,8 +6374,8 @@
   {
    "name": "GetRevisionChangesOfElements",
    "group": "Revision Management Commands",
-   "version": "1.1.9",
-   "description": "Retrieves the changes belong to the given elements.",
+   "version": "1.2.0",
+   "description": "Retrieves the changes belong to the given elements: the Changes Archicad records for an element, and for a Change Marker the Change it is linked to.",
    "groupFile": "https://archicad-api.com/commands/revision-management.json",
    "groupMarkdown": "https://archicad-api.com/commands/revision-management.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GetRevisionChangesOfElements"
@@ -6816,7 +6906,7 @@
    "name": "ModifyMEPRoutingElements",
    "group": "MEP Commands",
    "version": "1.5.6",
-   "description": "Modifies the given MEP routing elements: MEP system, branch preference table, floor plan display settings (cut plane position, floor plan display option, show projection and on-story visibility, from Archicad 29), cross section data (shape, size, preference table and reference id), anchor, reference line offsets, wall thickness, flange size and connection style of all segments, preferred transition placement of all nodes, insulation thickness of the whole route (segments, elbows and transitions), and node positions.",
+   "description": "Modifies the given MEP routing elements: MEP system, branch preference table, floor plan display settings (cut plane position, floor plan display option, show projection and on-story visibility, from Archicad 29), cross section data (shape, size, preference table and reference id), anchor, reference line offsets, wall thickness, flange size and connection style of all segments, preferred transition placement of all nodes, insulation thickness of the whole route (segments, elbows and transitions), node positions, and the home story of the route and its parts (floorIndex), keeping the nodes where they are.",
    "groupFile": "https://archicad-api.com/commands/mep.json",
    "groupMarkdown": "https://archicad-api.com/commands/mep.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#ModifyMEPRoutingElements"
@@ -7711,6 +7801,15 @@
    "groupFile": "https://archicad-api.com/commands/developer.json",
    "groupMarkdown": "https://archicad-api.com/commands/developer.md",
    "docsUrl": "https://archicad-api.com/archicad-addon/#GenerateDocumentation"
+  },
+  {
+   "name": "GetAddOnStartupStatistics",
+   "group": "Developer Commands",
+   "version": "2.2.0",
+   "description": "Returns how long Archicad took to load the add-on: its Initialize and, within it, the registration of the commands, during which Archicad reads the schemas of each.",
+   "groupFile": "https://archicad-api.com/commands/developer.json",
+   "groupMarkdown": "https://archicad-api.com/commands/developer.md",
+   "docsUrl": "https://archicad-api.com/archicad-addon/#GetAddOnStartupStatistics"
   }
  ]
 }

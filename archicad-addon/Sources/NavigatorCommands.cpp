@@ -854,7 +854,8 @@ GS::Optional<GS::UniString> FindModelViewOptionCommand::GetRawResponseSchema () 
                 "description": "The index of the model view option combination."
             },
             "modelViewOptionId": {
-                "$ref": "#/ModelViewOptionId"
+                "$ref": "#/ModelViewOptionId",
+                "description": "The identifier of the model view option combination. Missing when Archicad gives the combination no guid; find it by name or index then."
             },
             "name": {
                 "type": "string",
@@ -868,7 +869,6 @@ GS::Optional<GS::UniString> FindModelViewOptionCommand::GetRawResponseSchema () 
         "additionalProperties": false,
         "required": [
             "index",
-            "modelViewOptionId",
             "name",
             "flags"
         ]
@@ -920,7 +920,7 @@ GS::ObjectState FindModelViewOptionCommand::Execute (const GS::ObjectState& para
             }
             ACAPI_FreeGDLModelViewOptionsPtr (&modelViewOption.modelViewOpt.gdlOptions);
             const bool matches = (guidToSearch != APINULLGuid)
-                ? modelViewOption.head.guid == guidToSearch
+                ? GetModelViewOptionGuid (modelViewOption.head, name) == guidToSearch
                 : name.Compare (nameToSearch, CaseInsensitive) == GS::UniString::Equal;
             if (matches) {
                 searchHead.index = modelViewOption.head.index;
@@ -948,13 +948,14 @@ GS::ObjectState FindModelViewOptionCommand::Execute (const GS::ObjectState& para
         return CreateErrorResponse (err, "Failed to read the model view option combination found.");
     }
     ACAPI_FreeGDLModelViewOptionsPtr (&modelViewOption.modelViewOpt.gdlOptions);
-    if (guidToSearch != APINULLGuid && modelViewOption.head.guid != guidToSearch) {
+    const API_Guid foundGuid = GetModelViewOptionGuid (modelViewOption.head, name);
+    if (guidToSearch != APINULLGuid && foundGuid != guidToSearch) {
         return CreateErrorResponse (APIERR_BADID, "No model view option combination has the given modelViewOptionId.");
     }
 
     GS::ObjectState response;
     response.Add ("index", static_cast<Int32> (modelViewOption.head.index));
-    response.Add ("modelViewOptionId", CreateGuidObjectState (modelViewOption.head.guid));
+    AddModelViewOptionId (response, foundGuid);
     response.Add ("name", name);
     response.Add ("flags", static_cast<Int32> (modelViewOption.head.flags));
     return response;
@@ -1203,17 +1204,8 @@ GS::Optional<GS::UniString> GetModelViewOptionDetailsCommand::GetInputParameters
                 "type": "object",
                 "properties": {
                     "modelViewOptionId": {
-                        "type": "object",
-                        "description": "The identifier of the model view option combination (see FindModelViewOption).",
-                        "properties": {
-                            "guid": {
-                                "$ref": "#/Guid"
-                            }
-                        },
-                        "additionalProperties": false,
-                        "required": [
-                            "guid"
-                        ]
+                        "$ref": "#/ModelViewOptionId",
+                        "description": "The identifier of the model view option combination (see FindModelViewOption)."
                     },
                     "name": {
                         "type": "string",
@@ -1258,7 +1250,8 @@ GS::Optional<GS::UniString> GetModelViewOptionDetailsCommand::GetRawResponseSche
                                 "description": "The index of the model view option combination, the one SetViewOptions takes as modelViewOptionIndex."
                             },
                             "modelViewOptionId": {
-                                "$ref": "#/ModelViewOptionId"
+                                "$ref": "#/ModelViewOptionId",
+                                "description": "The identifier of the model view option combination. Missing when Archicad gives the combination no guid; find it by name then."
                             },
                             "name": {
                                 "type": "string",
@@ -1330,7 +1323,6 @@ GS::Optional<GS::UniString> GetModelViewOptionDetailsCommand::GetRawResponseSche
                         "additionalProperties": false,
                         "required": [
                             "index",
-                            "modelViewOptionId",
                             "name",
                             "modelViewOptions",
                             "gdlOptions"
@@ -1363,11 +1355,11 @@ struct StoredModelViewOption {
 // Serializes a combination read with ACAPI_Navigator_ModelViewOptions_Get. The gdlOptions array
 // (a GSPtr, sized as the DevKit's Environment_Control example sizes it) and the parameter handles
 // in it stay owned by the caller, who frees them with ACAPI_FreeGDLModelViewOptionsPtr.
-GS::ObjectState CreateModelViewOptionDetails (API_ModelViewOptionsType& modelViewOption, const GS::UniString& name)
+GS::ObjectState CreateModelViewOptionDetails (API_ModelViewOptionsType& modelViewOption, const GS::UniString& name, const API_Guid& guid)
 {
     GS::ObjectState details;
     details.Add ("index", static_cast<Int32> (modelViewOption.head.index));
-    details.Add ("modelViewOptionId", CreateGuidObjectState (modelViewOption.head.guid));
+    AddModelViewOptionId (details, guid);
     details.Add ("name", name);
 
     GS::ObjectState modelViewOptionsOS;
@@ -1414,9 +1406,9 @@ GS::ObjectState GetModelViewOptionDetailsCommand::Execute (const GS::ObjectState
             continue;
         }
         StoredModelViewOption storedOption;
-        storedOption.guid = modelViewOption.head.guid;
+        storedOption.guid = GetModelViewOptionGuid (modelViewOption.head, name);
         storedOption.name = name;
-        storedOption.details = CreateModelViewOptionDetails (modelViewOption, name);
+        storedOption.details = CreateModelViewOptionDetails (modelViewOption, name, storedOption.guid);
         ACAPI_FreeGDLModelViewOptionsPtr (&modelViewOption.modelViewOpt.gdlOptions);
         storedOptions.Push (storedOption);
     }
@@ -1834,6 +1826,23 @@ GS::Optional<GS::UniString> GetViewSettingsCommand::GetRawResponseSchema () cons
 })";
 }
 
+// The orientation in radian of a 2D window or view transformation (ACAPI_View_GetZoom's tranmat,
+// API_NavigatorView::tr).
+static double GetRotationOfTranmat (const API_Tranmat& tranmat)
+{
+    Vector2D vec2D1 (tranmat.tmx[0], tranmat.tmx[4]);
+    Vector2D vec2D2 (tranmat.tmx[1], tranmat.tmx[5]);
+    Vector2D offset (tranmat.tmx[3], tranmat.tmx[7]);
+    Geometry::Matrix22 matrix;
+    Geometry::Matrix22::ColVectorsMatrix (vec2D1, vec2D2, matrix);
+    Geometry::Transformation2D trafo;
+    trafo.SetMatrix (matrix);
+    trafo.SetOffset (offset);
+    double rotAngle = 0.0;
+    Geometry::TranAngle (trafo, &rotAngle);
+    return rotAngle;
+}
+
 GS::ObjectState GetViewSettingsCommand::Execute (const GS::ObjectState& parameters, GS::ProcessControl& /*processControl*/) const
 {
     GS::Array<GS::ObjectState> navigatorItemIds;
@@ -1901,17 +1910,7 @@ GS::ObjectState GetViewSettingsCommand::Execute (const GS::ObjectState& paramete
         }
 
         {
-            Vector2D vec2D1 (navigatorView.tr.tmx[0], navigatorView.tr.tmx[4]);
-            Vector2D vec2D2 (navigatorView.tr.tmx[1], navigatorView.tr.tmx[5]);
-            Vector2D offset (navigatorView.tr.tmx[3], navigatorView.tr.tmx[7]);
-            Geometry::Matrix22 rotMatrix;
-            Geometry::Matrix22::ColVectorsMatrix (vec2D1, vec2D2, rotMatrix);
-            Geometry::Transformation2D trafo;
-            trafo.SetMatrix (rotMatrix);
-            trafo.SetOffset (offset);
-            double rotAngle = 0.0;
-            Geometry::TranAngle (trafo, &rotAngle);
-            viewSetting.Add ("rotation", rotAngle);
+            viewSetting.Add ("rotation", GetRotationOfTranmat (navigatorView.tr));
 
             // The full 2D transformation the rotation above is derived from, in the same
             // row-by-row layout Get3DProjectionSettings uses for its transformationMatrix.
@@ -2009,6 +2008,39 @@ GS::Optional<GS::UniString> SetViewSettingsCommand::GetRawResponseSchema () cons
     })";
 }
 
+// Archicad keeps a view's rotation (its transformation tr) only together with a stored zoom
+// (saveZoom), and only applies it when the view is opened with its stored zoom (#3581). A view
+// that stores no zoom gets the axis-aligned extent of all elements of its database as zoom box,
+// read without changing the database's live zoom:
+// - ACAPI_Element_GetExtent returns the fit-in-window bounding box of all elements, always
+//   axis-aligned (independent of the current rotation).
+// - SetZoom/GetZoom are never called, so the zoom the database shows is not touched.
+// Returns whether the view stores a zoom afterwards; false when it stored none and the database
+// has no elements to take the extent of.
+static bool StoreZoomForTransformation (const API_NavigatorItem& navigatorItem, API_NavigatorView& navigatorView)
+{
+    if (navigatorView.saveZoom) {
+        return true;
+    }
+
+    API_DatabaseInfo startDb  = {};
+    API_DatabaseInfo targetDb = navigatorItem.db;
+    if (ACAPI_Database_GetCurrentDatabase (&startDb) == NoError &&
+        ACAPI_Window_GetDatabaseInfo      (&targetDb) == NoError &&
+        ACAPI_Database_ChangeCurrentDatabase (&targetDb) == NoError)
+    {
+        API_Box extent = {};
+        if (ACAPI_Element_GetExtent (&extent) == NoError &&
+            extent.xMax > extent.xMin)
+        {
+            navigatorView.zoom     = extent;
+            navigatorView.saveZoom = true;
+        }
+        ACAPI_Database_ChangeCurrentDatabase (&startDb);
+    }
+    return navigatorView.saveZoom;
+}
+
 GS::ObjectState SetViewSettingsCommand::Execute (const GS::ObjectState& parameters, GS::ProcessControl& /*processControl*/) const
 {
     GS::Array<GS::ObjectState> navigatorItemIdsWithViewSettings;
@@ -2085,8 +2117,10 @@ GS::ObjectState SetViewSettingsCommand::Execute (const GS::ObjectState& paramete
             navigatorView.saveZoom = true;
         }
 
+        bool transformationGiven = false;
         double rotation = 0.0;
         if (viewSettingsOS->Get ("rotation", rotation)) {
+            transformationGiven = true;
             const double c = cos (rotation);
             const double s = sin (rotation);
             navigatorView.tr.tmx[0]  = c;   navigatorView.tr.tmx[1]  = -s;  navigatorView.tr.tmx[2]  = 0.0;
@@ -2107,7 +2141,19 @@ GS::ObjectState SetViewSettingsCommand::Execute (const GS::ObjectState& paramete
             if (translationOS->Get ("x", tx) && translationOS->Get ("y", ty)) {
                 navigatorView.tr.tmx[3] = tx;
                 navigatorView.tr.tmx[7] = ty;
+                transformationGiven = true;
             }
+        }
+
+        // Archicad keeps the transformation only together with a stored zoom, and answers
+        // success while dropping it otherwise (#3581). So, as SetViewRotation does, giving
+        // rotation or translation turns the stored zoom on, with the extent of the view's
+        // elements as zoom box unless the view stores one or zoom is given above.
+        if (transformationGiven && !StoreZoomForTransformation (navigatorItem, navigatorView)) {
+            executionResults (CreateFailedExecutionResult (APIERR_BADPARS,
+                "Archicad keeps the rotation and translation of a view only together with a stored zoom, and this view stores none and has no elements to zoom to. "
+                "Give a zoom box (zoom) with them. Nothing was written."));
+            continue;
         }
 
         GS::UniString structureDisplayStr;
@@ -2175,6 +2221,12 @@ GS::ObjectState SetViewSettingsCommand::Execute (const GS::ObjectState& paramete
             saveFlagsOS->Get ("dimensions", navigatorView.saveDim);
             saveFlagsOS->Get ("penSet", navigatorView.savePenSet);
             saveFlagsOS->Get ("structureDisplay", navigatorView.saveStructureDisplay);
+        }
+
+        if (transformationGiven && !navigatorView.saveZoom) {
+            executionResults (CreateFailedExecutionResult (APIERR_BADPARS,
+                "Archicad keeps the rotation and translation of a view only together with a stored zoom, so they cannot be given with saveFlags.zoom false. Nothing was written."));
+            continue;
         }
 
         err = ACAPI_Navigator_ChangeNavigatorView (&navigatorItem, &navigatorView);
@@ -2461,6 +2513,89 @@ GS::ObjectState GetRenovationFiltersCommand::Execute (const GS::ObjectState& /*p
     return response;
 }
 
+static bool IsAutoRebuild (API_CutPlanePlanConn currPlanConn, API_CutPlanePlanConn intPlanConn)
+{
+    return currPlanConn == APICutPl_Online && intPlanConn == APICutPl_Online;
+}
+
+// Changing the renovation filter of a section, elevation, interior elevation or 3D document
+// whose status is not Auto-rebuild Model (Rebuild Model manually, or Drawing) makes Archicad
+// open a modal warning ("You are changing the Renovation Filter of a non Auto-rebuild
+// viewpoint"), which a JSON client cannot answer: the command never returns and every later
+// command waits until someone closes the dialog by hand (#3107). The API has no way to answer
+// or suppress it, so such a window is refused up front, as CreateZones (#822) and
+// DeleteElements (#901) refuse their dialogs. Returns the kind of the window when it is such a
+// viewpoint, nothing otherwise (also when its status cannot be read).
+static GS::Optional<GS::UniString> GetNonAutoRebuildViewpointOfCurrentWindow ()
+{
+    API_DatabaseInfo dbInfo = {};
+    if (ACAPI_Database_GetCurrentDatabase (&dbInfo) != NoError) {
+        return GS::NoValue;
+    }
+    // Fills in the type and the linked element of the database from its id.
+    if (ACAPI_Window_GetDatabaseInfo (&dbInfo) != NoError) {
+        return GS::NoValue;
+    }
+
+    if (dbInfo.typeID == APIWind_DocumentFrom3DID) {
+        API_DocumentFrom3DType settings = {};
+        if (ACAPI_View_GetDocumentFrom3DSettings (&dbInfo.databaseUnId, &settings) != NoError) {
+            return GS::NoValue;
+        }
+        const bool autoRebuild = IsAutoRebuild (settings.currPlanConn, settings.intPlanConn);
+        if (settings.cutSetting.shapes != nullptr) {
+            BMKillHandle ((GSHandle*) &(settings.cutSetting.shapes));
+        }
+        return autoRebuild ? GS::Optional<GS::UniString> () : GS::Optional<GS::UniString> (GS::UniString ("3D document"));
+    }
+
+    if (dbInfo.typeID != APIWind_SectionID && dbInfo.typeID != APIWind_ElevationID && dbInfo.typeID != APIWind_InteriorElevationID) {
+        return GS::NoValue;
+    }
+    if (dbInfo.linkedElement == APINULLGuid) {
+        return GS::NoValue;
+    }
+
+    API_Element element = {};
+    element.header.guid = dbInfo.linkedElement;
+    if (ACAPI_Element_Get (&element) != NoError) {
+        return GS::NoValue;
+    }
+
+    switch (GetElemTypeId (element.header)) {
+        case API_CutPlaneID:
+            if (IsAutoRebuild (element.cutPlane.segment.currPlanConn, element.cutPlane.segment.intPlanConn)) {
+                return GS::NoValue;
+            }
+            return GS::UniString ("section");
+        case API_ElevationID:
+            if (IsAutoRebuild (element.elevation.segment.currPlanConn, element.elevation.segment.intPlanConn)) {
+                return GS::NoValue;
+            }
+            return GS::UniString ("elevation");
+        case API_InteriorElevationID: {
+            // The segments of an interior elevation are in its memo; each has its own window.
+            API_ElementMemo memo = {};
+            const GS::OnExit memoGuard ([&memo] () { ACAPI_DisposeElemMemoHdls (&memo); });
+            if (ACAPI_Element_GetMemo (element.header.guid, &memo, APIMemoMask_All) != NoError || memo.intElevSegments == nullptr) {
+                return GS::NoValue;
+            }
+            const GSSize nSegments = BMGetPtrSize (reinterpret_cast<GSPtr> (memo.intElevSegments)) / sizeof (API_SectionSegment);
+            const Int32 segmentIndex = dbInfo.linkedSegmentMemoIndex;
+            if (segmentIndex < 0 || segmentIndex >= nSegments) {
+                return GS::NoValue;
+            }
+            const API_SectionSegment& segment = memo.intElevSegments[segmentIndex];
+            if (IsAutoRebuild (segment.currPlanConn, segment.intPlanConn)) {
+                return GS::NoValue;
+            }
+            return GS::UniString ("interior elevation");
+        }
+        default:
+            return GS::NoValue;
+    }
+}
+
 SetActiveRenovationFilterCommand::SetActiveRenovationFilterCommand () :
     CommandBase (CommonSchema::Used)
 {}
@@ -2536,6 +2671,20 @@ GS::ObjectState SetActiveRenovationFilterCommand::Execute (const GS::ObjectState
         if (renovationFilterGuid == APINULLGuid) {
             return CreateFailedExecutionResult (APIERR_BADNAME, "The project has no renovation filter named \"" + name + "\". Its renovation filters: " + availableNames);
         }
+    }
+
+    // Setting the filter the window already has changes nothing, so it needs no check.
+    API_Guid activeRenovationFilterGuid = APINULLGuid;
+    if (ACAPI_Renovation_GetActualRenovationFilter (&activeRenovationFilterGuid) == NoError && activeRenovationFilterGuid == renovationFilterGuid) {
+        return CreateSuccessfulExecutionResult ();
+    }
+
+    const GS::Optional<GS::UniString> nonAutoRebuildViewpoint = GetNonAutoRebuildViewpointOfCurrentWindow ();
+    if (nonAutoRebuildViewpoint.HasValue ()) {
+        return CreateFailedExecutionResult (APIERR_REFUSEDCMD,
+            "The current window is a " + *nonAutoRebuildViewpoint + " that is not set to Auto-rebuild Model (it rebuilds manually or is a Drawing). "
+            "Archicad would open a modal warning that a JSON command cannot answer, and wait for it. "
+            "Bring a floor plan, a 3D window or an auto-rebuild viewpoint to the front first, or set the renovation filter of this viewpoint in Archicad.");
     }
 
     err = ACAPI_Renovation_SetActualRenovationFilter (&renovationFilterGuid);
@@ -3045,6 +3194,17 @@ GS::Optional<GS::UniString> GetView2DTransformationsCommand::GetRawResponseSchem
 })";
 }
 
+static GS::ObjectState CreateViewTransformations (const API_Box& zoomBox, const API_Tranmat& tranmat)
+{
+    return GS::ObjectState (
+        "zoom", GS::ObjectState (
+            "xMin", zoomBox.xMin,
+            "yMin", zoomBox.yMin,
+            "xMax", zoomBox.xMax,
+            "yMax", zoomBox.yMax),
+        "rotation", GetRotationOfTranmat (tranmat));
+}
+
 template <typename ListProxyType>
 static GSErrCode GetTransformationFromCurrentDatabase (ListProxyType& transformationsListProxy)
 {
@@ -3055,28 +3215,28 @@ static GSErrCode GetTransformationFromCurrentDatabase (ListProxyType& transforma
         return err;
     }
 
-	Vector2D vec2D1 (tranmat.tmx[0], tranmat.tmx[4]);
-	Vector2D vec2D2 (tranmat.tmx[1], tranmat.tmx[5]);
-	Vector2D offset (tranmat.tmx[3], tranmat.tmx[7]);
-	Geometry::Matrix22 matrix;
-	Geometry::Matrix22::ColVectorsMatrix (vec2D1, vec2D2, matrix);
-	Geometry::Transformation2D trafo;
-	trafo.SetMatrix (matrix);
-	trafo.SetOffset (offset);
-
-    double tranAngle = 0;
-    Geometry::TranAngle (trafo, &tranAngle);
-
-    transformationsListProxy (
-        GS::ObjectState (
-            "zoom", GS::ObjectState (
-                "xMin", zoomBox.xMin,
-                "yMin", zoomBox.yMin,
-                "xMax", zoomBox.xMax,
-                "yMax", zoomBox.yMax),
-            "rotation", tranAngle));
-
+    transformationsListProxy (CreateViewTransformations (zoomBox, tranmat));
     return err;
+}
+
+// The zoom and rotation a View Map view is saved with (#3487): what Archicad shows when the
+// view is opened, which can differ from the current zoom of the view's database. Returns
+// false when the item is not a view or the view does not save its zoom (then Archicad opens
+// it with the database's current zoom and rotation).
+static bool GetSavedTransformationOfView (const API_NavigatorItem& item, GS::ObjectState& transformation)
+{
+    API_NavigatorItem viewItem = item;
+    viewItem.mapId = API_PublicViewMap;
+    API_NavigatorView navigatorView = {};
+    if (ACAPI_Navigator_GetNavigatorView (&viewItem, &navigatorView) != NoError) {
+        return false;
+    }
+    const GS::OnExit freeView ([&navigatorView] () { FreeNavigatorView (navigatorView); });
+    if (!navigatorView.saveZoom) {
+        return false;
+    }
+    transformation = CreateViewTransformations (navigatorView.zoom, navigatorView.tr);
+    return true;
 }
 
 GS::ObjectState GetView2DTransformationsCommand::Execute (const GS::ObjectState& parameters, GS::ProcessControl& /*processControl*/) const
@@ -3099,7 +3259,6 @@ GS::ObjectState GetView2DTransformationsCommand::Execute (const GS::ObjectState&
     GS::Array<GS::ObjectState> databases;
 
     if (parameters.Get ("navigatorItemIds", navigatorItemIds)) {
-        GS::Array<API_Guid> databaseIds;
         for (const GS::ObjectState& navItemOS : navigatorItemIds) {
             API_Guid navGuid = GetGuidFromNavigatorItemIdArrayItem (navItemOS);
             if (navGuid == APINULLGuid) {
@@ -3109,6 +3268,11 @@ GS::ObjectState GetView2DTransformationsCommand::Execute (const GS::ObjectState&
             API_NavigatorItem navigatorItem = {};
             if (GetNavigatorItemOfGuid (navGuid, navigatorItem) != NoError) {
                 transformations (CreateErrorResponse (APIERR_BADPARS, "Failed to get navigator item"));
+                continue;
+            }
+            GS::ObjectState savedTransformation;
+            if (GetSavedTransformationOfView (navigatorItem, savedTransformation)) {
+                transformations (savedTransformation);
                 continue;
             }
             API_DatabaseInfo navDb = navigatorItem.db;
@@ -3122,10 +3286,8 @@ GS::ObjectState GetView2DTransformationsCommand::Execute (const GS::ObjectState&
                 transformations (CreateErrorResponse (APIERR_BADPARS, "Could not resolve database id for navigator item"));
                 continue;
             }
-            databaseIds.Push (dbGuid);
-        }
-        if (!databaseIds.IsEmpty ()) {
-            GSErrCode err = runForDatabaseIds (databaseIds);
+            // One database at a time, so the answers stay in the order of the items.
+            GSErrCode err = runForDatabaseIds (GS::Array<API_Guid> { dbGuid });
             if (err != NoError) {
                 return CreateErrorResponse (err, "Failed to switch database.");
             }
@@ -3231,32 +3393,8 @@ GS::ObjectState SetViewRotationCommand::Execute (const GS::ObjectState& paramete
         }
         const GS::OnExit freeView ([&navigatorView] () { FreeNavigatorView (navigatorView); });
 
-        // Obtain the axis-aligned model extent for this database without
-        // modifying the database's live zoom state.
-        // - ACAPI_Element_GetExtent returns the fit-in-window bounding box of
-        //   all elements, always axis-aligned (independent of current rotation).
-        // - We never call SetZoom/GetZoom, so the shared database zoom is
-        //   untouched. Views without their own saveZoom keep using whatever
-        //   the database currently shows.
-        // ArchiCAD only applies tr (rotation) when navigating to a view whose
-        // saveZoom flag is true.
-        if (!navigatorView.saveZoom) {
-            API_DatabaseInfo startDb  = {};
-            API_DatabaseInfo targetDb = navigatorItem.db;
-            if (ACAPI_Database_GetCurrentDatabase (&startDb) == NoError &&
-                ACAPI_Window_GetDatabaseInfo      (&targetDb) == NoError &&
-                ACAPI_Database_ChangeCurrentDatabase (&targetDb) == NoError)
-            {
-                API_Box extent = {};
-                if (ACAPI_Element_GetExtent (&extent) == NoError &&
-                    extent.xMax > extent.xMin)
-                {
-                    navigatorView.zoom     = extent;
-                    navigatorView.saveZoom = true;
-                }
-                ACAPI_Database_ChangeCurrentDatabase (&startDb);
-            }
-        }
+        // Archicad only keeps and applies tr (rotation) when the view stores its zoom.
+        StoreZoomForTransformation (navigatorItem, navigatorView);
 
         const double c = cos (rotation);
         const double s = sin (rotation);
@@ -3640,17 +3778,17 @@ GS::Optional<GS::UniString> CloneProjectMapItemToViewMapCommand::GetInputParamet
         "properties": {
             "viewsData": {
                 "type": "array",
-                "description": "Array of views to clone from the Project Map to the View Map.",
+                "description": "Array of Project Map items to clone to the View Map: viewpoints, which give views, or folders, which give clone folders.",
                 "items": {
                     "type": "object",
                     "properties": {
                         "navigatorItemId": {
                             "$ref": "#/NavigatorItemId",
-                            "description": "Navigator item ID of the Project Map viewpoint to clone."
+                            "description": "Navigator item ID of the Project Map item to clone. A viewpoint (a story, section, 3D view, ...) gives a view. A folder (the stories group, the sections group, ...) gives a clone folder, whose views Archicad keeps in step with the Project Map folder (a new story gets its view)."
                         },
                         "parentNavigatorItemId": {
                             "$ref": "#/NavigatorItemId",
-                            "description": "Navigator item ID of the View Map folder to place the clone in. Required - Archicad's CloneProjectMapItemToViewMap API leaves a clone created directly at the View Map root in a broken state (it cannot be deleted or moved afterwards, by API or by hand), so Tapir refuses to fall back to the root on your behalf. Create a View Map folder (CreateViewMapFolder) first if you don't already have one to target."
+                            "description": "Navigator item ID of the View Map folder to place the clone in. Required - Archicad's CloneProjectMapItemToViewMap API leaves a clone created directly at the View Map root in a broken state (it cannot be deleted or moved afterwards, by API or by hand), so Tapir refuses to fall back to the root on your behalf. Create a View Map folder (CreateViewMapFolder) first if you don't already have one to target. MoveNavigatorItem refuses to move a clone to the root later for the same reason."
                         }
                     },
                     "additionalProperties": false,
@@ -3693,6 +3831,19 @@ static bool IsViewMapRootGuid (const API_Guid& guid)
     return ACAPI_Navigator_GetNavigatorSet (&viewMapSet, &idx) == NoError && guid == viewMapSet.rootGuid;
 }
 
+// The hidden root of the Project Map (the rootGuid of its API_NavigatorSet, an
+// API_FolderNavItem above the project item) is no viewpoint and no group:
+// ACAPI_Navigator_CloneProjectMapItemToViewMap clones it into the View Map as one item
+// holding the whole Project Map, and Archicad 30 (build 3001) quit after such a clone.
+// Shared by CloneProjectMapItemToViewMapCommand and CreateViewsInViewMapCommand.
+static bool IsProjectMapRootGuid (const API_Guid& guid)
+{
+    API_NavigatorSet projectMapSet = {};
+    projectMapSet.mapId = API_ProjectMap;
+    Int32 idx = 0;
+    return ACAPI_Navigator_GetNavigatorSet (&projectMapSet, &idx) == NoError && guid == projectMapSet.rootGuid;
+}
+
 GS::ObjectState CloneProjectMapItemToViewMapCommand::Execute (const GS::ObjectState& parameters, GS::ProcessControl& /*processControl*/) const
 {
     GS::Array<GS::ObjectState> viewsData;
@@ -3727,6 +3878,11 @@ GS::ObjectState CloneProjectMapItemToViewMapCommand::Execute (const GS::ObjectSt
         }
         if (IsViewMapRootGuid (parentGuid)) {
             navigatorItems (CreateErrorResponse (APIERR_BADPARS, "parentNavigatorItemId is the View Map root itself. Cloning directly onto it is refused because Archicad's API leaves such a clone impossible to delete or move afterwards - target a real folder instead."));
+            continue;
+        }
+
+        if (IsProjectMapRootGuid (sourceGuid)) {
+            navigatorItems (CreateErrorResponse (APIERR_BADPARS, "navigatorItemId is the hidden root of the Project Map. Cloning it is refused: it would put the whole Project Map into the View Map as one item, which has no use, and Archicad 30 quit after such a clone. Clone a group of the Project Map (stories, sections, ...), a folder or a viewpoint instead."));
             continue;
         }
 
@@ -3849,6 +4005,11 @@ GS::ObjectState CreateViewsInViewMapCommand::Execute (const GS::ObjectState& par
             sourceView.sourceGuid != APINULLGuid) {
             sourceIsView = true;
             sourceGuid   = sourceView.sourceGuid;
+        }
+
+        if (IsProjectMapRootGuid (sourceGuid)) {
+            navigatorItems (CreateErrorResponse (APIERR_BADPARS, "navigatorItemId is the hidden root of the Project Map. Cloning it is refused: it would put the whole Project Map into the View Map as one item, which has no use, and Archicad 30 quit after such a clone. Clone a group of the Project Map (stories, sections, ...), a folder or a viewpoint instead."));
+            continue;
         }
 
         // Step 1: clone from Project Map (only reliable way to create a
@@ -4119,7 +4280,7 @@ GS::Optional<GS::UniString> MoveNavigatorItemCommand::GetInputParametersSchema (
             "navigatorItemIdToMove": { "$ref": "#/NavigatorItemId" },
             "parentNavigatorItemId": {
                 "$ref": "#/NavigatorItemId",
-                "description": "The new parent of the item. It can be the item's current parent, to change the order of the items in it."
+                "description": "The new parent of the item. It can be the item's current parent, to change the order of the items in it. The View Map root (navigatorItemTree.navigatorItemId of GetNavigatorItemTree, the hidden item above the project folder at the top of the View Map) is refused for an item that is in a folder, because Archicad leaves an item moved from a folder onto it (a view, a clone folder or a folder) impossible to move or delete afterwards. Move items into the project folder or another folder instead."
             },
             "previousNavigatorItemId": {
                 "$ref": "#/NavigatorItemId",
@@ -4169,6 +4330,34 @@ GS::ObjectState MoveNavigatorItemCommand::Execute (const GS::ObjectState& parame
     API_NavigatorMapID  mapId = API_PublicViewMap;
     GS::Array<API_Guid> childGuidsBefore;
     const bool alreadyInParent = GetChildrenContaining (parentApiGuid, sourceApiGuid, mapId, childGuidsBefore);
+
+    // The View Map root (the rootGuid of the View Map set, the hidden item above the
+    // project folder the Navigator shows at the top) holds only that project folder.
+    // Archicad moves an item from a folder onto it and answers NoError, but the item is
+    // then stuck there: ACAPI_Navigator_SetNavigatorItemPosition fails for it and
+    // ACAPI_Navigator_DeleteNavigatorView refuses it, by API and by hand. Checked on
+    // Archicad 27 and 30 with a clone folder of the stories group and a folder, and on
+    // Archicad 27 with a view too. It is the state of #658, reached by a move instead of a
+    // creation. An item already on the root can still be reordered there.
+    if (!alreadyInParent && IsViewMapRootGuid (parentApiGuid)) {
+        return CreateFailedExecutionResult (APIERR_BADPARS, "parentNavigatorItemId is the View Map root, the hidden item above the project folder. Archicad leaves an item moved from a folder onto it impossible to move or delete afterwards, so it is not moved. Move it into the project folder or another View Map folder instead.");
+    }
+
+    // Without previousNavigatorItemId an item moved within its own parent goes to the end of
+    // it. Archicad leaves it in place, and the move out to a temporary parent and back in
+    // puts it first, not last (checked on Archicad 27 and 30), so the end is asked for as
+    // "after the current last child". The read-back then checks that position too, instead
+    // of only that the item is in the parent. An item that is already last is left alone:
+    // moving it anyway took it off the end.
+    if (prevOS == nullptr && alreadyInParent && !childGuidsBefore.IsEmpty ()) {
+        if (childGuidsBefore.GetLast () == sourceApiGuid) {
+            return CreateSuccessfulExecutionResult ();
+        }
+        prevApiGuid     = childGuidsBefore.GetLast ();
+        prevGuidStorage = APIGuid2GSGuid (prevApiGuid);
+        prevGuidPtr     = &prevGuidStorage;
+        prevApiGuidPtr  = &prevApiGuid;
+    }
 
     // Checked before anything is moved, so that a wrong previousNavigatorItemId does not
     // leave the item in another folder
@@ -4276,7 +4465,7 @@ GS::Optional<GS::UniString> RenameNavigatorItemCommand::GetInputParametersSchema
             },
             "newId": {
                 "type": "string",
-                "description": "The new ID of the item. On a layout it is the custom layout number (customLayoutNumbering is switched on); on a Project Map section, elevation, interior elevation, detail or worksheet it is the reference ID of the element behind the item; on any other item it is the custom ID of the navigator item (customUiId becomes true)."
+                "description": "The new ID of the item. On a layout it is the custom layout number (customLayoutNumbering is switched on); on a Project Map section, elevation, interior elevation, detail or worksheet it is the reference ID of the element behind the item (of its database, for an independent detail or worksheet); on any other item, a Project Map folder (Archicad 30) included, it is the custom ID of the navigator item (customUiId becomes true)."
             },
             "customName": {
                 "type": "boolean",
@@ -4428,6 +4617,42 @@ static GSErrCode RenameViewpointElement (const API_DatabaseInfo& dbInfo, const G
     return err;
 }
 
+// An independent detail or worksheet (made with CreateDetails / CreateWorksheets, or in
+// the Project Map) has no marker element behind its viewpoint: its name and ID are the
+// name and the reference ID of its own database, which ACAPI_Database_ModifyDatabase
+// renames (see the remarks of API_DatabaseInfo in the DevKit) (#3481). The database is
+// read back, so a rename Archicad ignores is reported as an error.
+static GSErrCode RenameIndependentViewpointDatabase (const API_DatabaseInfo& dbInfo, const GS::UniString* newName, const GS::UniString* newId, GS::UniString& failureMessage)
+{
+    API_DatabaseInfo requested = dbInfo;
+    if (newName != nullptr) {
+        CopyToFixedLengthString (requested.name, *newName);
+    }
+    if (newId != nullptr) {
+        CopyToFixedLengthString (requested.ref, *newId);
+    }
+    GSErrCode err = ACAPI_Database_ModifyDatabase (&requested);
+    if (err != NoError) {
+        failureMessage = "Failed to rename the database of the detail or worksheet behind the navigator item.";
+        return err;
+    }
+
+    API_DatabaseInfo changed = {};
+    changed.typeID = dbInfo.typeID;
+    changed.databaseUnId = dbInfo.databaseUnId;
+    err = ACAPI_Window_GetDatabaseInfo (&changed);
+    if (err != NoError) {
+        failureMessage = "Failed to read back the database of the detail or worksheet after the change.";
+        return err;
+    }
+    if ((newName != nullptr && GS::UniString (changed.name) != GS::UniString (requested.name)) ||
+        (newId != nullptr && GS::UniString (changed.ref) != GS::UniString (requested.ref))) {
+        failureMessage = "Archicad did not apply the new name or ID to the database of the detail or worksheet, so the change was undone.";
+        return APIERR_REFUSEDPAR;
+    }
+    return NoError;
+}
+
 static bool ContainsNavigatorItem (API_NavigatorItem item, API_NavigatorMapID mapId, const API_Guid& guid)
 {
     if (item.guid == guid) {
@@ -4459,6 +4684,16 @@ static bool IsProjectMapItem (const API_Guid& guid)
         return false;
     }
     return ContainsNavigatorItem (rootItem, API_ProjectMap, guid);
+}
+
+// True when guid is the hidden root item of the Project Map (the rootGuid of its
+// API_NavigatorSet), an API_FolderNavItem above the project item.
+static bool IsProjectMapRoot (const API_Guid& guid)
+{
+    API_NavigatorSet projectMapSet = {};
+    projectMapSet.mapId = API_ProjectMap;
+    Int32 idx = 0;
+    return ACAPI_Navigator_GetNavigatorSet (&projectMapSet, &idx) == NoError && projectMapSet.rootGuid == guid;
 }
 
 // True when guid is the root item of a publisher set (the rootGuid of its API_NavigatorSet).
@@ -4637,8 +4872,14 @@ GS::ObjectState RenameNavigatorItemCommand::Execute (const GS::ObjectState& para
     // elevations, details and worksheets are elements first, and their Project Map
     // viewpoint only mirrors the name and ID stored on the element, so for them the
     // element behind the viewpoint is renamed instead (#466, #755). It is found
-    // through the viewpoint's database, which links back to it. Every other Project
-    // Map item is refused here.
+    // through the viewpoint's database, which links back to it. A folder of the Project
+    // Map (Archicad 30 lets users make folders for sections, elevations, interior
+    // elevations, worksheets, details and 3D documents) is an API_FolderNavItem without
+    // an element behind it, and ACAPI_Navigator_ChangeNavigatorItem does rename it: the
+    // Navigator shows the new name and so do its clone folders in the View Map (checked
+    // on Archicad 30 build 3001). An independent detail or worksheet has no element
+    // behind it; its name and ID are those of its database, which is renamed instead
+    // (#3481). Every other Project Map item is refused here.
     // A publisher set is named by its API_NavigatorSet, which the API only reads
     // (ACAPI_Navigator_GetNavigatorSet; there is no function that changes a set).
     // ACAPI_Navigator_ChangeNavigatorItem on the set's root item returns NoError and the
@@ -4653,13 +4894,20 @@ GS::ObjectState RenameNavigatorItemCommand::Execute (const GS::ObjectState& para
 
     const bool isProjectMapItem = (hasNewName || resetCustomName || hasNewId) && IsProjectMapItem (guid);
     API_DatabaseInfo dbInfo = navItem.db;
-    const bool renameLinkedElement = isProjectMapItem &&
-                                     !resetCustomName &&
-                                     ACAPI_Window_GetDatabaseInfo (&dbInfo) == NoError &&
-                                     dbInfo.linkedElement != APINULLGuid;
-    if (isProjectMapItem && !renameLinkedElement) {
+    const bool isDetailOrWorksheet = navItem.itemType == API_DetailDrawingNavItem || navItem.itemType == API_WorksheetDrawingNavItem;
+    if (isDetailOrWorksheet) {
+        dbInfo.typeID = navItem.itemType == API_DetailDrawingNavItem ? APIWind_DetailID : APIWind_WorksheetID;
+    }
+    const bool hasDatabaseInfo = isProjectMapItem &&
+                                 !resetCustomName &&
+                                 ACAPI_Window_GetDatabaseInfo (&dbInfo) == NoError;
+    const bool renameLinkedElement = hasDatabaseInfo && dbInfo.linkedElement != APINULLGuid;
+    // An independent detail or worksheet has no element behind it; its database is renamed instead (#3481).
+    const bool renameIndependentDatabase = hasDatabaseInfo && !renameLinkedElement && isDetailOrWorksheet;
+    const bool isProjectMapFolder = isProjectMapItem && navItem.itemType == API_FolderNavItem && !IsProjectMapRoot (guid);
+    if (isProjectMapItem && !renameLinkedElement && !renameIndependentDatabase && !isProjectMapFolder) {
         return CreateFailedExecutionResult (APIERR_REFUSEDPAR,
-            "The name and the ID of this Project Map item cannot be changed (only those of sections, elevations, interior elevations, details and worksheets can). Rename its view in the View Map instead.");
+            "The name and the ID of this Project Map item cannot be changed (only those of sections, elevations, interior elevations, details, worksheets and folders can). Rename its view in the View Map instead.");
     }
 
     if (hasNewName) {
@@ -4706,6 +4954,26 @@ GS::ObjectState RenameNavigatorItemCommand::Execute (const GS::ObjectState& para
             // The undo scope did not open (nested undoable command, teamwork state): the lambda never ran.
             err = undoErr;
             failureMessage = "Failed to rename the element behind the navigator item.";
+        }
+        if (err != NoError) {
+            return CreateFailedExecutionResult (err, failureMessage);
+        }
+        return CreateSuccessfulExecutionResult ();
+    }
+
+    if (renameIndependentDatabase) {
+        // As above, an error inside the undoable command rolls the change back.
+        GS::UniString failureMessage;
+        const GSErrCode undoErr = TAPIR_CallUndoableCommand ("RenameNavigatorItemCommand", [&]() -> GSErrCode {
+            err = RenameIndependentViewpointDatabase (dbInfo,
+                                                      hasNewName ? &newName : nullptr,
+                                                      hasNewId ? &newId : nullptr,
+                                                      failureMessage);
+            return err;
+        });
+        if (err == NoError && undoErr != NoError) {
+            err = undoErr;
+            failureMessage = "Failed to rename the database of the detail or worksheet behind the navigator item.";
         }
         if (err != NoError) {
             return CreateFailedExecutionResult (err, failureMessage);
@@ -5500,29 +5768,7 @@ GS::Optional<GS::UniString> GetSchedulesCommand::GetRawResponseSchema () const
                 "type": "array",
                 "description": "The Interactive Schedules of the Project Map, in navigator order.",
                 "items": {
-                    "type": "object",
-                    "properties": {
-                        "navigatorItemId": {
-                            "$ref": "#/NavigatorItemId"
-                        },
-                        "name": {
-                            "type": "string",
-                            "description": "The name of the schedule."
-                        },
-                        "uiId": {
-                            "type": "string",
-                            "description": "The ID of the schedule, shown before its name in the navigator."
-                        },
-                        "folderPath": {
-                            "type": "array",
-                            "description": "The names of the Project Map items the schedule is in, from the top down, without the project itself (e.g. Schedules, Element). Archicad's API does not say whether a schedule lists elements, components or surfaces; the default Project Map shows it by these folders.",
-                            "items": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "additionalProperties": false,
-                    "required": ["navigatorItemId", "name", "uiId", "folderPath"]
+                    "$ref": "#/ScheduleSummary"
                 }
             }
         },
@@ -5726,25 +5972,7 @@ GS::ObjectState SetMasterLayoutContextCommand::Execute (const GS::ObjectState& p
 // leaf nodes), read with ACAPI_Navigator_GetNavigatorVP*. They are identified
 // by their guid, given as {"viewpointId": {"guid": ...}}.
 
-static const char* AddOnViewpointIdsSchema = R"({
-    "type": "array",
-    "items": {
-        "type": "object",
-        "properties": {
-            "viewpointId": {
-                "type": "object",
-                "description": "The identifier of an add-on viewpoint item.",
-                "properties": {
-                    "guid": { "$ref": "#/Guid" }
-                },
-                "additionalProperties": false,
-                "required": ["guid"]
-            }
-        },
-        "additionalProperties": false,
-        "required": ["viewpointId"]
-    }
-})";
+
 
 #ifdef ServerMainVers_2700
 static GS::ObjectState CreateViewpointIdArrayItem (const API_Guid& guid)
@@ -5774,13 +6002,20 @@ GS::String GetAddOnViewpointRootsCommand::GetName () const
 
 GS::Optional<GS::UniString> GetAddOnViewpointRootsCommand::GetRawResponseSchema () const
 {
-    return GS::UniString (R"({
+    return R"({
         "type": "object",
         "properties": {
-            "viewpointIds": )") + AddOnViewpointIdsSchema + R"(
+            "viewpointIds": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/AddOnViewpointIdArrayItem"
+                }
+            }
         },
         "additionalProperties": false,
-        "required": ["viewpointIds"]
+        "required": [
+            "viewpointIds"
+        ]
     })";
 }
 
@@ -5819,13 +6054,8 @@ GS::Optional<GS::UniString> GetAddOnViewpointChildrenCommand::GetInputParameters
         "type": "object",
         "properties": {
             "viewpointId": {
-                "type": "object",
-                "description": "The add-on viewpoint root or group to list the children of.",
-                "properties": {
-                    "guid": { "$ref": "#/Guid" }
-                },
-                "additionalProperties": false,
-                "required": ["guid"]
+                "$ref": "#/AddOnViewpointId",
+                "description": "The add-on viewpoint root or group to list the children of."
             }
         },
         "additionalProperties": false,
@@ -5835,13 +6065,20 @@ GS::Optional<GS::UniString> GetAddOnViewpointChildrenCommand::GetInputParameters
 
 GS::Optional<GS::UniString> GetAddOnViewpointChildrenCommand::GetRawResponseSchema () const
 {
-    return GS::UniString (R"({
+    return R"({
         "type": "object",
         "properties": {
-            "viewpointIds": )") + AddOnViewpointIdsSchema + R"(
+            "viewpointIds": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/AddOnViewpointIdArrayItem"
+                }
+            }
         },
         "additionalProperties": false,
-        "required": ["viewpointIds"]
+        "required": [
+            "viewpointIds"
+        ]
     })";
 }
 
@@ -5882,13 +6119,20 @@ GS::String GetAddOnViewpointsCommand::GetName () const
 
 GS::Optional<GS::UniString> GetAddOnViewpointsCommand::GetInputParametersSchema () const
 {
-    return GS::UniString (R"({
+    return R"({
         "type": "object",
         "properties": {
-            "viewpointIds": )") + AddOnViewpointIdsSchema + R"(
+            "viewpointIds": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/AddOnViewpointIdArrayItem"
+                }
+            }
         },
         "additionalProperties": false,
-        "required": ["viewpointIds"]
+        "required": [
+            "viewpointIds"
+        ]
     })";
 }
 
@@ -6115,13 +6359,8 @@ GS::Optional<GS::UniString> CreateAddOnViewpointsCommand::GetInputParametersSche
                             "$ref": "#/AddOnViewpointType"
                         },
                         "parentViewpointId": {
-                            "type": "object",
-                            "description": "The root or group to create the item in. Required for a group or a leaf node, ignored for a root.",
-                            "properties": {
-                                "guid": { "$ref": "#/Guid" }
-                            },
-                            "additionalProperties": false,
-                            "required": ["guid"]
+                            "$ref": "#/AddOnViewpointId",
+                            "description": "The root or group to create the item in. Required for a group or a leaf node, ignored for a root."
                         },
                         "displayId": {
                             "type": "string",
@@ -6164,20 +6403,7 @@ GS::Optional<GS::UniString> CreateAddOnViewpointsCommand::GetRawResponseSchema (
                     "type": "object",
                     "oneOf": [
                         {
-                            "type": "object",
-                            "properties": {
-                                "viewpointId": {
-                                    "type": "object",
-                                    "description": "The identifier of the created add-on viewpoint item.",
-                                    "properties": {
-                                        "guid": { "$ref": "#/Guid" }
-                                    },
-                                    "additionalProperties": false,
-                                    "required": ["guid"]
-                                }
-                            },
-                            "additionalProperties": false,
-                            "required": ["viewpointId"]
+                            "$ref": "#/AddOnViewpointIdArrayItem"
                         },
                         {
                             "$ref": "#/ErrorItem"

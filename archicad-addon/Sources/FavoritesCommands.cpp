@@ -14,6 +14,7 @@
 #include "ACAPI/Result.hpp"
 #include "ACAPI/Favorite.hpp"
 #include "ACAPI/Element/Opening/OpeningDefault.hpp"
+#include "ACAPI_Analytical.hpp"
 #include <cmath>
 #include <optional>
 #endif
@@ -375,6 +376,24 @@ static GSErrCode GetFolderPathOfFavorite (const ACAPI::Favorite::Favorite& favor
 }
 #endif
 
+GSErrCode GetFavoriteRefusingAnalyticalSupportsAndLoads (API_Favorite& favorite)
+{
+#ifdef ServerMainVers_2900
+    const auto source = ACAPI::Favorite::GetFavoriteManager ().GetFavoriteByName (favorite.name);
+    if (source.IsOk ()) {
+        const auto elemType = source.Unwrap ().GetElementType ();
+        if (elemType.IsOk ()) {
+            const API_Guid& classID = elemType.Unwrap ().classID;
+            if (classID == API_AnalyticalSupportID || classID == API_AnalyticalPointLoadID ||
+                classID == API_AnalyticalEdgeLoadID || classID == API_AnalyticalSurfaceLoadID) {
+                return APIERR_REFUSEDCMD;
+            }
+        }
+    }
+#endif
+    return ACAPI_Favorite_Get (&favorite);
+}
+
 // ACAPI_Favorite_Get refuses (APIERR_REFUSEDCMD) a Favorite whose settings Archicad cannot hand
 // out as an API_Element - every Drawing favorite (#652). From Archicad 29 the Favorite manager
 // still gives its element type, folder, properties, classifications and category values: this
@@ -505,7 +524,7 @@ GS::ObjectState GetFavoriteDetailsCommand::Execute (const GS::ObjectState& param
         favorite.classifications.New ();
         favorite.elemCategoryValues.New ();
 
-        GSErrCode err = ACAPI_Favorite_Get (&favorite);
+        GSErrCode err = GetFavoriteRefusingAnalyticalSupportsAndLoads (favorite);
         if (err == APIERR_REFUSEDCMD) {
             err = GetFavoriteWithoutElementSettings (favorite, err);
         }
@@ -629,7 +648,7 @@ GS::ObjectState ApplyFavoritesToElementDefaultsCommand::Execute (const GS::Objec
         for (const GS::UniString& favoriteName : favorites) {
             favorite.name = favoriteName;
 
-            GSErrCode err = ACAPI_Favorite_Get (&favorite);
+            GSErrCode err = GetFavoriteRefusingAnalyticalSupportsAndLoads (favorite);
             bool hasElementSettings = true;
             if (err == APIERR_REFUSEDCMD) {
                 err = GetFavoriteWithoutElementSettings (favorite, err);
@@ -1970,7 +1989,7 @@ GS::Optional<GS::UniString> ApplyFavoritesToElementsCommand::GetInputParametersS
             },
             "applySettings": {
                 "type": "boolean",
-                "description": "Whether to apply the Favorite's settings-type parameters (structure, materials, pens, etc.). Geometry (position, floor, and dimensions such as a Wall's height) is never applied - the element stays on its own home story - except that a Window or Door takes the Favorite's library part and parameters, size included, while keeping its wall, marker and placement. A Stair keeps its own baseline and flight width. For the hierarchical types (Stair, Railing, Curtain Wall) the settings of the sub-elements are not applied, because they are inseparable from the Favorite's own geometry. A Dimension's text size, text pen and text frame are not changed (tested in Archicad 28): the dimension creation commands take textHeight, textPen and textFrame for them. Default is true."
+                "description": "Whether to apply the Favorite's settings-type parameters (structure, materials, pens, etc.). The position and the home story are never applied - the element is not moved and stays on its own home story. The height, top link (relativeTopStory, topOffset) and reference line location of a Wall, and the height and top link of a Column, are settings of the Favorite and are applied; keepFields keeps them. A Window or Door takes the Favorite's library part and parameters, size included, while keeping its wall, marker and placement. A Stair keeps its own baseline and flight width. For the hierarchical types (Stair, Railing, Curtain Wall) the settings of the sub-elements are not applied, because they are inseparable from the Favorite's own geometry. A Dimension's text size, text pen and text frame are not changed (tested in Archicad 28): the dimension creation commands take textHeight, textPen and textFrame for them. Default is true."
             },
             "applyClassifications": {
                 "type": "boolean",
@@ -1995,11 +2014,7 @@ GS::Optional<GS::UniString> ApplyFavoritesToElementsCommand::GetInputParametersS
                 "type": "array",
                 "description": "Apply only these panels of the Favorite's settings dialog, and nothing else of it - a positive list instead of keepFields. 'FloorPlanAndSection' applies the Floor Plan and Section settings: story visibility (Show on Stories), floor plan display and projection, the pens and line types of the cut, uncut, overhead and hidden lines (a Beam's reference axis too), the cut fill pens and the cover fill; geometry, size, cross section, building material, profile, layer and the other panels stay the target's. It is supported for Column and Beam elements; another element type gets a failed execution result and is left unchanged. 'ClassificationAndProperties' applies the Favorite's classifications, element categories (e.g. structural function) and property values, each still only when its own apply flag is not false; without it in the list none of them is applied. applySettings false turns 'FloorPlanAndSection' off. keepFields still applies. Default: the whole Favorite is applied as described for applySettings.",
                 "items": {
-                    "type": "string",
-                    "enum": [
-                        "FloorPlanAndSection",
-                        "ClassificationAndProperties"
-                    ]
+                    "$ref": "#/FavoriteSettingGroup"
                 },
                 "minItems": 1
             }
@@ -2071,7 +2086,7 @@ static GSErrCode GetFavoriteToApply (const GS::UniString& favoriteName, API_Favo
     favorite.elemCategoryValues.New ();
     favorite.name = favoriteName;
 
-    const GSErrCode err = ACAPI_Favorite_Get (&favorite);
+    const GSErrCode err = GetFavoriteRefusingAnalyticalSupportsAndLoads (favorite);
     if (err == NoError) {
         return NoError;
     }
@@ -2829,7 +2844,7 @@ GS::ObjectState GetFavoriteFoldersCommand::Execute (const GS::ObjectState& /*par
 
 // The name, folder path, classifications, category values and properties of the
 // Favorite, or an error item when one of them cannot be read.
-static GS::ObjectState GetFavoriteContentObjectState (const ACAPI::Favorite::Favorite& favorite, const std::vector<GS::UniString>& folderPath)
+static GS::ObjectState GetFavoriteContentObjectState (const ACAPI::Favorite::Favorite& favorite, const GS::Array<GS::UniString>& folderPath)
 {
     const auto favoriteName = favorite.GetName ();
     if (favoriteName.IsErr ()) {
@@ -2901,10 +2916,11 @@ static GS::ObjectState GetFavoriteContentObjectState (const ACAPI::Favorite::Fav
     return favoriteOs;
 }
 
-// Collects the Favorites of the folder and of its subfolders, recursively.
-static void CollectFavoriteContentsOfFolder (const ACAPI::Favorite::FavoriteFolder& folder, GS::Array<GS::ObjectState>& favorites)
+// Collects the Favorites of the folder at folderPath and of its subfolders, recursively.
+// folderPath leaves the root folder out, as the folder commands take it: the path Archicad's
+// FavoriteFolder::GetPath gives starts with the root's name, which depends on the UI language.
+static void CollectFavoriteContentsOfFolder (const ACAPI::Favorite::FavoriteFolder& folder, const GS::Array<GS::UniString>& folderPath, GS::Array<GS::ObjectState>& favorites)
 {
-    const std::vector<GS::UniString> folderPath = folder.GetPath ();
     for (const ACAPI::Favorite::Favorite& favorite : folder.GetFavorites ()) {
         if (!favorite.IsValid ()) {
             continue;
@@ -2912,7 +2928,14 @@ static void CollectFavoriteContentsOfFolder (const ACAPI::Favorite::FavoriteFold
         favorites.Push (GetFavoriteContentObjectState (favorite, folderPath));
     }
     for (const ACAPI::Favorite::FavoriteFolder& subFolder : folder.GetSubFolders ()) {
-        CollectFavoriteContentsOfFolder (subFolder, favorites);
+        const auto subFolderName = subFolder.GetName ();
+        if (subFolderName.IsErr ()) {
+            favorites.Push (CreateErrorResponse (subFolderName.UnwrapErr ().kind, "Failed to get the name of a Favorites folder; its Favorites are left out."));
+            continue;
+        }
+        GS::Array<GS::UniString> subFolderPath = folderPath;
+        subFolderPath.Push (subFolderName.Unwrap ());
+        CollectFavoriteContentsOfFolder (subFolder, subFolderPath, favorites);
     }
 }
 
@@ -2934,6 +2957,24 @@ static GSErrCode AddFavoriteFolderToResponse (const ACAPI::Favorite::FavoriteFol
         return err;
     }
     response.Add ("folder", folderOs);
+    return NoError;
+}
+
+// Refuses a name a subfolder of the parent already has: the commands find a
+// folder by its path, so two folders of the same name could not be told apart.
+static GSErrCode CheckFavoriteFolderNameIsFree (const ACAPI::Favorite::FavoriteFolder& parentFolder, const GS::UniString& name, GS::UniString& errorMessage)
+{
+    for (const ACAPI::Favorite::FavoriteFolder& sibling : parentFolder.GetSubFolders ()) {
+        const auto siblingName = sibling.GetName ();
+        if (siblingName.IsErr ()) {
+            errorMessage = "Failed to get the name of a Favorite folder.";
+            return siblingName.UnwrapErr ().kind;
+        }
+        if (siblingName.Unwrap () == name) {
+            errorMessage = GS::UniString::Printf ("A Favorite folder named '%T' already exists in the same folder.", name.ToPrintf ());
+            return APIERR_NAMEALREADYUSED;
+        }
+    }
     return NoError;
 }
 
@@ -3009,7 +3050,7 @@ GS::ObjectState GetFavoriteContentsCommand::Execute (const GS::ObjectState& para
     }
 
     GS::Array<GS::ObjectState> favorites;
-    CollectFavoriteContentsOfFolder (*folder, favorites);
+    CollectFavoriteContentsOfFolder (*folder, folderPath, favorites);
 
     GS::ObjectState response;
     const auto& favoritesAdder = response.AddList<GS::ObjectState> ("favorites");
@@ -3176,7 +3217,7 @@ GS::Optional<GS::UniString> CreateFavoriteFolderCommand::GetInputParametersSchem
             },
             "name": {
                 "type": "string",
-                "description": "The name of the new folder.",
+                "description": "The name of the new folder. A name a folder in the parent folder already has is refused with an error, as RenameFavoriteFolder does.",
                 "minLength": 1
             }
         },
@@ -3224,6 +3265,11 @@ GS::ObjectState CreateFavoriteFolderCommand::Execute (const GS::ObjectState& par
         const GSErrCode findErr = FindFavoriteFolderOfPath (manager, parentPath, parentFolder, errorMessage);
         if (findErr != NoError) {
             return findErr;
+        }
+
+        const GSErrCode nameErr = CheckFavoriteFolderNameIsFree (*parentFolder, name, errorMessage);
+        if (nameErr != NoError) {
+            return nameErr;
         }
 
         const auto newFolder = manager.CreateFolder (*parentFolder, name);
@@ -3337,16 +3383,9 @@ GS::ObjectState RenameFavoriteFolderCommand::Execute (const GS::ObjectState& par
         // The folder is looked up by its new path after the rename, so a
         // sibling with the new name would be found instead of it.
         if (newName != path.GetLast ()) {
-            for (const ACAPI::Favorite::FavoriteFolder& sibling : parentFolder->GetSubFolders ()) {
-                const auto siblingName = sibling.GetName ();
-                if (siblingName.IsErr ()) {
-                    errorMessage = "Failed to get the name of a Favorite folder.";
-                    return siblingName.UnwrapErr ().kind;
-                }
-                if (siblingName.Unwrap () == newName) {
-                    errorMessage = GS::UniString::Printf ("A Favorite folder named '%T' already exists in the same folder.", newName.ToPrintf ());
-                    return APIERR_NAMEALREADYUSED;
-                }
+            const GSErrCode nameErr = CheckFavoriteFolderNameIsFree (*parentFolder, newName, errorMessage);
+            if (nameErr != NoError) {
+                return nameErr;
             }
         }
 
@@ -3694,7 +3733,7 @@ GS::ObjectState GetFavoriteSettingsCommand::Execute (const GS::ObjectState& para
             }
         });
 
-        GSErrCode err = ACAPI_Favorite_Get (&favorite);
+        GSErrCode err = GetFavoriteRefusingAnalyticalSupportsAndLoads (favorite);
         if (err == APIERR_REFUSEDCMD) {
             err = GetFavoriteWithoutElementSettings (favorite, err);
         }
@@ -3954,20 +3993,8 @@ GS::Optional<GS::UniString> ChangeFavoriteCommand::GetInputParametersSchema () c
                 "description": "The name of the Favorite to change."
             },
             "source": {
-                "type": "object",
-                "description": "Where the new settings of the Favorite come from: exactly one of favoriteName and toolDefault.",
-                "properties": {
-                    "favoriteName": {
-                        "type": "string",
-                        "description": "Take the settings of this Favorite."
-                    },
-                    "toolDefault": {
-                        "type": "string",
-                        "enum": ["Opening"],
-                        "description": "Take the current settings of this tool."
-                    }
-                },
-                "additionalProperties": false
+                "$ref": "#/FavoriteSettingsSource",
+                "description": "Where the new settings of the Favorite come from: exactly one of favoriteName and toolDefault."
             }
         },
         "additionalProperties": false,

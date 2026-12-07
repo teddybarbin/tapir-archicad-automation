@@ -8,7 +8,7 @@ The 11 commands of this group, with their parameters, results and examples. Ever
 
 ### CreateSolidElementLinks
 
-Creates solid element operation links between target and operator elements.
+Creates solid element operation links between target and operator elements. An MEP route is linked by its routing element (the whole route, with its elbows, is the operator) or by one of its rigid segments; a routing segment has no 3D body of its own and is refused. The cut is in the target's 3D model (Get3DGeometryOfElements); the floor plan symbol of a Slab does not show it, unlike a hole of its polygon.
 
 Group: Solid Element Operation Commands. Added in Tapir 1.5.4. Docs: https://archicad-api.com/archicad-addon/#CreateSolidElementLinks
 
@@ -77,7 +77,7 @@ Parameters:
 
 Returns:
 
-- `results` (array of object or ErrorItem, required): One item per operation, in the order of the input: the resulting morphs, or an error.
+- `results` (array of SolidOperationResult or ErrorItem, required): One item per operation, in the order of the input: the resulting morphs, or an error.
 
 Grasshopper: `CreateSolidOperationsComponent`
 
@@ -134,6 +134,8 @@ Returns:
 
 - `executionResults` (ExecutionResults, required): One result for each input pair, in the order of the input. A pair whose element is not trimmed by its trimming element fails and changes nothing. When Archicad fails to remove a trim or to trim the kept direction again, the whole call is undone and every pair fails, the pair that failed with the reason.
 
+Grasshopper: `RemoveElementTrimDirectionComponent`
+
 Example: [archicad-addon/Examples/SolidElementOperation/RemoveElementTrimDirection.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/SolidElementOperation/RemoveElementTrimDirection.py): Removes one direction of the trim between two roofs that trim each other with RemoveElementTrimDirection. The two overlapping roofs and their trims are created by the script; the roofs are deleted at the end.
 
 ### GetElementTrims
@@ -177,9 +179,7 @@ Group: Solid Element Operation Commands. Added in Tapir 1.8.0. Docs: https://arc
 
 Parameters:
 
-- `elementPairs` (array of object, required): The pairs of merged elements to separate. The order within a pair does not matter.
-  - `elementId1` (ElementId, required)
-  - `elementId2` (ElementId, required)
+- `elementPairs` (array of ElementUnmergePair, required): The pairs of merged elements to separate. The order within a pair does not matter.
 
 Returns:
 
@@ -339,6 +339,17 @@ object
 - `operatorId` (ElementId, required): The element performing the operation.
 - `operation` (SolidOperationType, required)
 - `linkFlags` (SolidLinkFlags)
+
+### SolidOperationResult
+
+object
+- `elements` (Elements, required): The morphs created by the operation.
+
+### ElementUnmergePair
+
+object
+- `elementId1` (ElementId, required)
+- `elementId2` (ElementId, required)
 
 ### SolidOperationType
 

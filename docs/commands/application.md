@@ -2,7 +2,7 @@
 
 # Tapir commands: Application Commands
 
-The 42 commands of this group, with their parameters, results and examples. Every group and how a command is sent: [commands.md](https://archicad-api.com/commands.md).
+The 43 commands of this group, with their parameters, results and examples. Every group and how a command is sent: [commands.md](https://archicad-api.com/commands.md).
 
 ## Application Commands
 
@@ -32,11 +32,7 @@ Parameters: none.
 
 Returns:
 
-- `commands` (array of object, required): Every command of the Tapir Add-On, in the order of the command reference.
-  - `name` (string, required): The name of the command.
-  - `group` (string, required): The name of the command group, e.g. "Application Commands".
-  - `version` (string, required): The Tapir version the command was introduced in, in the form of "1.1.1".
-  - `description` (string, required): The description of the command, as in the command reference.
+- `commands` (array of TapirCommandDescription, required): Every command of the Tapir Add-On, in the order of the command reference.
 
 Grasshopper: `GetCommandsComponent`
 
@@ -585,27 +581,21 @@ Group: Application Commands. Added in Tapir 2.0.0. Docs: https://archicad-api.co
 Parameters:
 
 - `message` (string, required): The text of the notification bubble.
-- `icon` (string ("none", "information", "warning", "error")): The icon shown in the bubble. Default: information.
+- `icon` (NotificationBubbleIconInput)
 - `timeoutMilliseconds` (integer): How long the bubble stays, in milliseconds. Default: Archicad's default, 1000 (1 second).
 - `coordinate` (Coordinate3D): The model coordinate in the current database (meters) where the bubble is shown, converted like ModelToScreen does: in a 3D window it is projected with the current camera, in other windows z is disregarded. Do not give it together with screenPoint. When neither is given, the bubble is shown at the center of the current view in 2D windows and at the project's local origin otherwise.
-- `screenPoint` (object): The pixel position local to the current Archicad view window (not global desktop coordinates) where the bubble is shown, e.g. a point returned by ModelToScreen. Do not give it together with coordinate.
-  - `h` (integer, required): Horizontal pixel position from the left edge of the view window.
-  - `v` (integer, required): Vertical pixel position from the top edge of the view window.
-- `offset` (object): Moves the bubble from its position by this many pixels.
-  - `h` (integer, required): Horizontal offset in pixels, positive to the right.
-  - `v` (integer, required): Vertical offset in pixels, positive downwards.
-- `largeIcon` (string ("information", "warning", "error")): The icon shown instead of icon when the "Use large alert cues" option is on in Work Environment. Not set by default.
+- `screenPoint` (NotificationBubbleScreenPoint)
+- `offset` (NotificationBubbleOffsetInput)
+- `largeIcon` (NotificationBubbleLargeIconInput)
 - `redrawCountLimit` (integer): Shows the bubble at most this many times. After that it does not appear again, for any later ShowNotificationBubble call, until the user runs the 'Enable all informational messages' command in Archicad. Not set by default.
 - `disabled` (boolean): True turns the bubble off instead of showing it: it does not appear again, for any later ShowNotificationBubble call, until the user runs the 'Enable all informational messages' command in Archicad. False (the default) changes nothing.
 
 Returns:
 
 - `text` (string): The text of the bubble. Missing when it has none.
-- `icon` (string ("none", "information", "warning", "error", "other"), required): The icon of the bubble.
-- `largeIcon` (string ("none", "information", "warning", "error", "other"), required): The icon shown when the "Use large alert cues" option is on in Work Environment.
-- `offset` (object, required): The offset of the bubble from its position, in pixels.
-  - `h` (integer, required)
-  - `v` (integer, required)
+- `icon` (NotificationBubbleIcon, required)
+- `largeIcon` (NotificationBubbleIcon, required): The icon shown when the "Use large alert cues" option is on in Work Environment.
+- `offset` (NotificationBubbleOffset, required)
 - `timeoutMilliseconds` (integer, required): How long the bubble stays, in milliseconds.
 - `redrawCountLimit` (integer): How many times the bubble is shown at most. Missing when it has no limit.
 
@@ -804,6 +794,37 @@ Grasshopper: `GetDialogAutoCloseComponent`
 
 Example: [archicad-addon/Examples/Application/GetDialogAutoClose.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Application/GetDialogAutoClose.py): Prints whether the dialog auto close is on with GetDialogAutoClose.
 
+### ExecuteCommands
+
+Runs several Tapir commands, in order, as one undo step: one Undo in Archicad takes them all back. When one of them fails (an error, an item that was not created, or an execution result with success false), the batch stops and Archicad rolls back everything it did, so a failure never leaves a half-done result; the tool defaults a command changed (for a favoriteName) are put back too. Every command's parameters are checked against its own input schema before anything runs. With dryRun the batch runs and answers as a real run does and is then rolled back the same way, so a script or an AI assistant can show what it would change before it changes anything. Only the element create, modify, move and delete commands, the layer commands and the property and classification commands listed in its schema can run in a batch for now, without a databaseId. Rollback was tested in Archicad 27 and 29 for elements, layers, property groups and values, classifications and navigator items; the classification, property and category defaults a favorite sets are not put back, as when the command runs on its own. Element change notifications may also report elements a rolled-back batch created.
+
+Group: Application Commands. Added in Tapir 2.2.0. Docs: https://archicad-api.com/archicad-addon/#ExecuteCommands
+
+Parameters:
+
+- `commands` (array of object, required): The commands to run, in this order, in one undo step. The batch stops at the first one that fails, and Archicad then rolls back everything the batch did.
+  - `command` (string ("CreateArcs", "CreateBeams", "CreateCircles", "CreateClassificationItems", "CreateClassificationSystems", "CreateColumns", "CreateHatches", "CreateHotspots", "CreateLamps", "CreateLayers", "CreateLineElements", "CreateMeshes", ...), required): The name of the Tapir command. Only these commands can run in a batch for now; others are refused before anything runs.
+  - `parameters` (object): The parameters of the command, as it takes them on its own. They are checked against the command's input schema before anything runs. A top-level databaseId is not accepted in a batch.
+- `undoName` (string): The name of the undo step in Archicad's Edit menu. Default: Execute Commands.
+- `dryRun` (DryRun): If true, the batch runs every command as a real run does, returns their answers, and then Archicad rolls back everything it did, as after a failed command, and puts the tool defaults back: the answers show what the batch would do, and the project is left unchanged, with no undo step. The elements and attributes the answers name no longer exist afterwards. Default is false.
+
+Returns:
+
+- `success` (boolean, required): True when every command ran without an error: their changes are kept, as one undo step (on a dry run: every command would succeed, and the changes were rolled back). False when the batch was refused before anything ran, or a command failed and Archicad rolled back everything the batch did.
+- `results` (array of object, required): One item per command that ran, in order, up to and including the one that failed. After a rollback the elements and attributes these answers name no longer exist.
+  - `command` (string, required): The name of the command.
+  - `response` (object, required): The command's answer, as it gives it on its own.
+- `failure` (object): Only when success is false: which command failed or was refused, and why.
+  - `commandIndex` (integer, required): The index of the command in commands, from 0.
+  - `command` (string): The name of the command.
+  - `message` (string, required): Why it failed.
+- `rolledBack` (boolean): When success is false, or on a dry run: true when commands had run and Archicad rolled back everything they did (and the tool defaults were put back), false when nothing ran.
+- `dryRun` (DryRunFlag)
+
+Grasshopper: `ExecuteCommandsComponent`
+
+Example: [archicad-addon/Examples/Application/ExecuteCommands.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Application/ExecuteCommands.py): Runs commands as one undo step with ExecuteCommands: first as a dry run that shows what the batch would do and changes nothing, then for real: creates two polylines in one batch, then moves the first one in a second batch. Each batch is one Undo in Archicad. When a command of a batch fails, Archicad rolls back everything the batch did, and the answer says which command failed in "failure". With "dryRun": true every command runs and answers, and then the whole batch is rolled back.
+
 ## Shared schema definitions
 
 Types that parameters and results refer to by name.
@@ -870,6 +891,48 @@ object
 - `h` (integer, required): Horizontal pixel position from the left edge of the view window.
 - `v` (integer, required): Vertical pixel position from the top edge of the view window.
 
+### NotificationBubbleIconInput
+
+string ("none", "information", "warning", "error"): The icon shown in the bubble. Default: information.
+
+### NotificationBubbleLargeIconInput
+
+string ("information", "warning", "error"): The icon shown instead of icon when the "Use large alert cues" option is on in Work Environment. Not set by default.
+
+### NotificationBubbleOffsetInput
+
+object: Moves the bubble from its position by this many pixels.
+- `h` (integer, required): Horizontal offset in pixels, positive to the right.
+- `v` (integer, required): Vertical offset in pixels, positive downwards.
+
+### NotificationBubbleIcon
+
+string ("none", "information", "warning", "error", "other"): The icon of the bubble.
+
+### NotificationBubbleOffset
+
+object: The offset of the bubble from its position, in pixels.
+- `h` (integer, required)
+- `v` (integer, required)
+
+### NotificationBubbleScreenPoint
+
+object: The pixel position local to the current Archicad view window (not global desktop coordinates) where the bubble is shown, e.g. a point returned by ModelToScreen. Do not give it together with coordinate.
+- `h` (integer, required): Horizontal pixel position from the left edge of the view window.
+- `v` (integer, required): Vertical pixel position from the top edge of the view window.
+
+### InputConstraintType
+
+string ("X", "Y", "Z", "Angle", "Distance"): What is fixed: X = the X coordinate, Y = the Y coordinate, Z = the Z coordinate (3D window), Angle = the direction from the reference point (the cursor moves along a line), Distance = the distance from the reference point (the cursor moves along a circle).
+
+### TapirCommandDescription
+
+object: The description and schemas of a Tapir command.
+- `name` (string, required): The name of the command.
+- `group` (string, required): The name of the command group, e.g. "Application Commands".
+- `version` (string, required): The Tapir version the command was introduced in, in the form of "1.1.1".
+- `description` (string, required): The description of the command, as in the command reference.
+
 ### Guid
 
 string: A Globally Unique Identifier (or Universally Unique Identifier) in its string representation as defined in RFC 4122.
@@ -895,7 +958,7 @@ string ("Wall", "WallOn", "Column", "ColumnOn", "Beam", "BeamOn", "Window", "Win
 ### InputConstraint
 
 object: Archicad's drawing constraint for the clicks of a Get...FromUser command: the cursor can only move along it, as when a coordinate is locked in the Tracker. It is dissolved when the command returns, also on Escape and on errors.
-- `type` (string ("X", "Y", "Z", "Angle", "Distance"), required): What is fixed: X = the X coordinate, Y = the Y coordinate, Z = the Z coordinate (3D window), Angle = the direction from the reference point (the cursor moves along a line), Distance = the distance from the reference point (the cursor moves along a circle).
+- `type` (InputConstraintType, required)
 - `value` (number, required): The fixed value: a coordinate or distance in meters, or for Angle an angle in radians, counterclockwise from the X axis.
 - `fromLastPoint` (boolean): If true, the value is measured from the last clicked point (Archicad's local origin), otherwise from the project origin.
 
@@ -910,7 +973,7 @@ object: 2D coordinate.
 object: 3D coordinate.
 - `x` (number, required): X value of the coordinate.
 - `y` (number, required): Y value of the coordinate.
-- `z` (number, required): Z value of the coordinate.
+- `z` (number): Z value of the coordinate. 0 when left out.
 
 ### Error
 
@@ -942,6 +1005,14 @@ SuccessfulExecutionResult or FailedExecutionResult: The result of the execution.
 
 array of ExecutionResult: A list of execution results.
 
+### DryRun
+
+boolean: If true, the command makes all the checks of a real run and resolves the same targets, with the same errors, but changes nothing in the project and creates no undo step. The response is that of a real run with "dryRun": true added, and says for each target what the real run would do. Default is false.
+
+### DryRunFlag
+
+boolean (true): Present, and true, only in the response of a dry run (the dryRun input was true): nothing was changed in the project.
+
 ### ElementType
 
 string ("Wall", "Column", "Beam", "Window", "Door", "Object", "Lamp", "Slab", "Roof", "Mesh", "Dimension", "RadialDimension", ...): The type of an element.
@@ -952,16 +1023,14 @@ string ("FloorPlan", "Section", "Details", "3DModel", "Layout", "Drawing", "Cust
 
 ### NavigatorItemIdOrDatabaseIdAndWindowType
 
-NavigatorItemIdArrayItem or DatabaseIdAndWindowType: Identifies the window to change to. Either a navigatorItemId on its own (the navigator item's saved view settings are applied), or a windowType optionally narrowed to a specific databaseId, or a databaseId on its own (its window type is resolved automatically).
+object or DatabaseIdAndWindowType: Identifies the window to change to. Either a navigatorItemId (the navigator item's saved view settings are applied; a windowType, databaseId or storyIndex given with it is ignored), or a windowType optionally narrowed to a specific databaseId, or a databaseId on its own (its window type is resolved automatically).
 
 ### DatabaseIdAndWindowType
 
-DatabaseByWindowType or DatabaseById
-
-### NavigatorItemIdArrayItem
-
-object
-- `navigatorItemId` (NavigatorItemId, required)
+any or any: Selects a database by window type or ID. Both may be supplied.
+- `windowType` (WindowType)
+- `databaseId` (DatabaseId): The database to activate. When windowType is omitted, the window type is taken from the database; when both are given, they must match.
+- `storyIndex` (integer): Story index to activate. Only valid when windowType is 'FloorPlan'. As returned by GetStories.
 
 ### NavigatorItemId
 
@@ -1002,20 +1071,6 @@ array of SpecialFolderPathOrError: A list of special folder paths or errors.
 ### PrinterPrintArea
 
 string ("currentView", "entireDrawing", "marquee", "unknown"): The area Archicad prints, as set in the print settings. 'unknown' for a value this add-on does not name.
-
-### DatabaseByWindowType
-
-object: Selects a database by window type; a database ID may also be supplied.
-- `windowType` (WindowType, required)
-- `databaseId` (DatabaseId): The database to activate. When windowType is omitted, the window type is taken from the database; when both are given, they must match.
-- `storyIndex` (integer): Story index to activate. Only valid when windowType is 'FloorPlan'. As returned by GetStories.
-
-### DatabaseById
-
-object: Selects a database by ID; a window type may also be supplied.
-- `windowType` (WindowType)
-- `databaseId` (DatabaseId, required): The database to activate. When windowType is omitted, the window type is taken from the database; when both are given, they must match.
-- `storyIndex` (integer): Story index to activate. Only valid when windowType is 'FloorPlan'. As returned by GetStories.
 
 ### ContainingDatabase
 

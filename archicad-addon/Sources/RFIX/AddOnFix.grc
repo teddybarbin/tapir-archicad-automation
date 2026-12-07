@@ -41,6 +41,10 @@
     "ScriptManager"
 }
 
+'GICN' ID_EDIT_BUTTON_ICON "Edit" {
+    "Edit"
+}
+
 'GICN' ID_STAR_BUTTON_ICON "Star" {
     "Star"
 }
@@ -56,4 +60,9 @@
 
 'FILE' ID_NOTES3D_PALETTE_HTML_FILE "" {
     "Notes3DPalette.html"
+}
+
+/* The built-in scripts of builtin-scripts/, packed by Tools/PackBuiltInScripts.py while the resources are compiled */
+'FILE' ID_BUILTIN_SCRIPTS_FILE "" {
+    "BuiltInScripts.pack"
 }

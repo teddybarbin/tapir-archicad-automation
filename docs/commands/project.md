@@ -103,9 +103,7 @@ Group: Project Commands. Added in Tapir 2.0.0. Docs: https://archicad-api.com/ar
 
 Parameters:
 
-- `projectInfoFields` (array of object, required): The fields of the Project Info groups to rename, each with its new name. Fixed (built-in) fields cannot be renamed.
-  - `projectInfoFieldId` (ProjectInfoFieldId, required)
-  - `name` (string, required): The new name of the field. It must not be used by another field.
+- `projectInfoFields` (array of ProjectInfoFieldRename, required): The fields of the Project Info groups to rename, each with its new name. Fixed (built-in) fields cannot be renamed.
 
 Returns:
 
@@ -123,10 +121,7 @@ Group: Project Commands. Added in Tapir 2.0.0. Docs: https://archicad-api.com/ar
 
 Parameters:
 
-- `projectInfoFields` (array of object, required): The fields of the Project Info groups to move, in the order the moves are made. A subfield of a calculated field cannot be moved on its own, it moves with its parent field.
-  - `projectInfoFieldId` (ProjectInfoFieldId, required)
-  - `projectInfoGroupId` (ProjectInfoGroupId, required): The group to move the field to. To reorder a field within its group, give its current group.
-  - `beforeProjectInfoFieldId` (ProjectInfoFieldId): The field of the target group to move the field before. When omitted, the field is moved to the end of the group.
+- `projectInfoFields` (array of ProjectInfoFieldMove, required): The fields of the Project Info groups to move, in the order the moves are made. A subfield of a calculated field cannot be moved on its own, it moves with its parent field.
 
 Returns:
 
@@ -280,7 +275,7 @@ Group: Project Commands. Added in Tapir 2.0.1. Docs: https://archicad-api.com/ar
 Parameters:
 
 - `storyIndex` (integer, required): The index of an existing story (see GetStories) next to which the new story is inserted.
-- `position` (string ("Above", "Below"), required): Whether the new story is inserted directly above or directly below the story of storyIndex.
+- `position` (StoryInsertionPosition, required)
 - `name` (string): The name of the new story. Default is an empty name.
 - `height` (number): The height of the new story, greater than zero. Default is the height of the story of storyIndex.
 - `dispOnSections` (boolean): Whether the level line of the new story appears on sections and elevations. Default is what Archicad gives a new story.
@@ -288,6 +283,8 @@ Parameters:
 Returns:
 
 - `story` (StoryParameters, required): The new story, as GetStories reports it after the insertion.
+
+Grasshopper: `InsertStoryComponent`
 
 Example: [archicad-addon/Examples/Project/InsertStory.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Project/InsertStory.py): Inserts a new story above the top story with InsertStory, prints it, then deletes it again with DeleteStory. Unlike SetStories, InsertStory only adds a story; no other story is deleted.
 
@@ -311,11 +308,13 @@ Returns:
 - `elementCount` (integer): The number of elements whose home story is the story (in the floor plan database): the elements deleted with it, or that kept it from being deleted. Absent when the story was not found.
 - `dryRun` (DryRunFlag)
 
+Grasshopper: `DeleteStoryComponent`
+
 Example: [archicad-addon/Examples/Project/DeleteStory.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Project/DeleteStory.py): Inserts a story, places a wall on it, and deletes the story with DeleteStory. A story that is the home story of elements is only deleted with deleteElements: true, because Archicad deletes those elements with it. A dry run first tells how many elements that would be.
 
 ### ModifyStory
 
-Changes the name, level, height or level line display of one story, and returns the story as GetStories reports it. It never adds or deletes a story. level moves only this story; height moves every story above with the top of this one, as in Archicad's Story Settings dialog. The elements of a moved story move with it.
+Changes the name, level, height or level line display of one story, and returns the story as GetStories reports it. It never adds or deletes a story. level moves only this story; height moves every story above with the top of this one, as in Archicad's Story Settings dialog. The elements of a moved story move with it. It works from any window: Archicad changes stories only in the floor plan, so the floor plan is brought to the front for the change and the window that was in front is put back afterwards.
 
 Group: Project Commands. Added in Tapir 2.0.1. Docs: https://archicad-api.com/archicad-addon/#ModifyStory
 
@@ -330,6 +329,8 @@ Parameters:
 Returns:
 
 - `story` (StoryParameters, required): The modified story, as GetStories reports it after the change.
+
+Grasshopper: `ModifyStoryComponent`
 
 Example: [archicad-addon/Examples/Project/ModifyStory.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Project/ModifyStory.py): Inserts a story above the top story, renames it, changes its height and level with ModifyStory, then deletes it again. Unlike SetStories, ModifyStory changes one story and never adds or deletes one. A new height moves the stories above with the top of the story; a new level moves only the story itself.
 
@@ -373,7 +374,7 @@ Example: [archicad-addon/Examples/Project/GetAutoTextName.py](https://github.com
 
 ### GetAllAutoTextKeys
 
-Retrieves every autotext key Archicad knows (not only the property-based ones returned by GetAutoTextKeys) with its current value, resolved without an element context.
+Retrieves the autotext keys Archicad resolves without a context (Project Info, date and similar autotexts), each with its current value. It is not a complete list: it leaves out the property-based keys (PROPERTY-...) and the autotexts that need a layout, drawing or revision context (e.g. MASTERLAYOUTNAME, CURRENTISSUEID). GetAutoTextKeys lists every key with its name; InterpretAutoTexts resolves any key, optionally for an element.
 
 Group: Project Commands. Added in Tapir 2.0.0. Docs: https://archicad-api.com/archicad-addon/#GetAllAutoTextKeys
 
@@ -383,11 +384,11 @@ Returns:
 
 - `autoTexts` (array of object, required)
   - `key` (string, required): The autotext's key. To embed it in the content of a Text or Label element, surround it with '<' and '>'.
-  - `value` (string, required): The autotext's current value, as Archicad resolves it without an element context.
+  - `value` (string, required): The autotext's current value, as Archicad resolves it without a context.
 
 Grasshopper: `GetAllAutoTextKeysComponent`
 
-Example: [archicad-addon/Examples/Project/GetAllAutoTextKeys.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Project/GetAllAutoTextKeys.py): Prints the first autotext keys Archicad knows, each with its current value, with GetAllAutoTextKeys. The values are resolved without an element context; the keys and values depend on the project, the Archicad version and the UI language.
+Example: [archicad-addon/Examples/Project/GetAllAutoTextKeys.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Project/GetAllAutoTextKeys.py): Prints the first autotext keys Archicad resolves without a context, each with its current value, with GetAllAutoTextKeys. Property based keys and the ones that need a layout, drawing or revision context are not listed; GetAutoTextKeys lists every key. The keys and values depend on the project, the Archicad version and the UI language.
 
 ### InterpretAutoTexts
 
@@ -471,7 +472,7 @@ Parameters:
 
 - `hotlinkNodes` (array of object, required): The hotlink module nodes to create. A node that already points at the same source file (compared case-insensitively) is returned as it is, with existing: true, and the name and story settings asked for are ignored. On Archicad 25 a node that has not been placed yet cannot be found, so a repeated request there creates a second node.
   - `sourceLocation` (string, required): Absolute path of the module source file (.mod or .pln).
-  - `name` (string): Optional display name of the node. Defaults to the file name. Ignored when a node for the same file already exists.
+  - `name` (string): Optional display name of the node, as GetHotlinks returns it. Defaults to the file name. When Archicad gives the new node another name, the node is deleted again and an error is returned. Ignored when a node for the same file already exists.
   - `storyRangeType` (string ("AllStories", "SingleStory")): Optional. Which stories of the source are placed: all of them, or the single reference story. Ignored when a node for the same file already exists.
   - `refFloorIndex` (integer): Optional index of the reference story in the source file. Defaults to 0. Ignored when a node for the same file already exists.
 
@@ -527,12 +528,11 @@ Group: Project Commands. Added in Tapir 1.7.1. Docs: https://archicad-api.com/ar
 
 Parameters:
 
-- `hotlinkNodes` (array of object, required): The hotlink nodes to update, from GetHotlinks or CreateHotlinkNodes. Each node's cached content is re-read from its source file, as the Hotlink Manager's Update button does.
-  - `hotlinkNodeId` (HotlinkNodeId, required)
+- `hotlinkNodes` (array of HotlinkNodeReference, required): The hotlink nodes to update, from GetHotlinks or CreateHotlinkNodes. Each node's cached content is re-read from its source file, as the Hotlink Manager's Update button does. Each result gives the id the node has afterwards, which after a relink may be a new one.
 
 Returns:
 
-- `executionResults` (ExecutionResults, required)
+- `executionResults` (HotlinkNodeChangeResults, required)
 
 Grasshopper: `UpdateHotlinksComponent`
 
@@ -546,17 +546,15 @@ Group: Project Commands. Added in Tapir 1.7.1. Docs: https://archicad-api.com/ar
 
 Parameters:
 
-- `hotlinkNodes` (array of object, required): The hotlink nodes to repoint at another source file, as the Hotlink Manager's Relink button does. The placed instances stay where they are. Follow it with UpdateHotlinks on the same nodes to re-read the content from the new file.
-  - `hotlinkNodeId` (HotlinkNodeId, required)
-  - `sourceLocation` (string, required): Absolute path of the new module source file (.mod or .pln).
+- `hotlinkNodes` (array of HotlinkNodeChange, required): The hotlink nodes to repoint at another source file, as the Hotlink Manager's Relink button does. The placed instances stay where they are. Follow it with UpdateHotlinks to re-read the content from the new file, giving it the hotlinkNodeId each result returns: Archicad may give a relinked node a new id, and the id given then no longer has the placed instances.
 
 Returns:
 
-- `executionResults` (ExecutionResults, required)
+- `executionResults` (HotlinkNodeChangeResults, required)
 
 Grasshopper: `ChangeHotlinkNodesComponent`
 
-Example: [archicad-addon/Examples/Project/ChangeHotlinkNodes.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Project/ChangeHotlinkNodes.py): Relinks the first hotlink node to a copy of its source file in the temp folder with ChangeHotlinkNodes, then back. Needs at least one hotlink whose source is a file on disk.
+Example: [archicad-addon/Examples/Project/ChangeHotlinkNodes.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Project/ChangeHotlinkNodes.py): Relinks the first hotlink node to a copy of its source file in the temp folder with ChangeHotlinkNodes, then back. Needs at least one hotlink whose source is a file on disk. Archicad may give a relinked node a new id, so each step goes on with the hotlinkNodeId the previous one returned.
 
 ### BreakHotlinkNodes
 
@@ -566,8 +564,7 @@ Group: Project Commands. Added in Tapir 1.8.0. Docs: https://archicad-api.com/ar
 
 Parameters:
 
-- `hotlinkNodes` (array of object, required): The hotlink nodes to break, from GetHotlinks or CreateHotlinkNodes. The elements of each node's placed instances stay in the project as ordinary elements, no longer tied to the source file, as the Hotlink Manager's Break Hotlink does. In Teamwork the Hotlink and XRef management has to be reserved first (ReserveHotlinkCacheManagement).
-  - `hotlinkNodeId` (HotlinkNodeId, required)
+- `hotlinkNodes` (array of HotlinkNodeReference, required): The hotlink nodes to break, from GetHotlinks or CreateHotlinkNodes. The elements of each node's placed instances stay in the project as ordinary elements, no longer tied to the source file, as the Hotlink Manager's Break Hotlink does. In Teamwork the Hotlink and XRef management has to be reserved first (ReserveHotlinkCacheManagement).
 
 Returns:
 
@@ -585,8 +582,7 @@ Group: Project Commands. Added in Tapir 1.8.0. Docs: https://archicad-api.com/ar
 
 Parameters:
 
-- `hotlinkNodes` (array of object, required): The hotlink nodes to delete, from GetHotlinks or CreateHotlinkNodes. Each node is removed together with its placed instances and their elements, as the Hotlink Manager's Delete does; use BreakHotlinkNodes instead to keep the elements. In Teamwork the Hotlink and XRef management has to be reserved first (ReserveHotlinkCacheManagement).
-  - `hotlinkNodeId` (HotlinkNodeId, required)
+- `hotlinkNodes` (array of HotlinkNodeReference, required): The hotlink nodes to delete, from GetHotlinks or CreateHotlinkNodes. Each node is removed together with its placed instances and their elements, as the Hotlink Manager's Delete does; use BreakHotlinkNodes instead to keep the elements. In Teamwork the Hotlink and XRef management has to be reserved first (ReserveHotlinkCacheManagement).
 
 Returns:
 
@@ -613,6 +609,8 @@ Parameters:
 Returns:
 
 - `elements` (Elements, required): The elements the merge added to the model, every element of the file's model. Archicad leaves them grouped together, as it leaves the elements of a broken hotlink; UngroupElements dissolves the group.
+
+Grasshopper: `MergeFileComponent`
 
 Example: [archicad-addon/Examples/Project/MergeFile.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Project/MergeFile.py): Merges a module file into the project with MergeFile, 10 m north of where it was saved. The script saves a wall it creates as a module in a temporary folder first; the wall and the merged elements are deleted at the end. Requires Archicad 27 or later (SaveAsModuleFile with an element list).
 
@@ -654,13 +652,13 @@ Example: [archicad-addon/Examples/Project/GetHotlinkProxyElementTable.py](https:
 
 ### GetHotlinkSourceStatus
 
-Tells for each hotlink source file whether it is available, missing, not accessible, incompatible or offline. Available from Archicad 27.
+Tells for each source file of a hotlink of the project (the locations GetHotlinks returns) whether it is available, missing, not accessible, incompatible or offline; any other path gets an error item. Available from Archicad 27.
 
 Group: Project Commands. Added in Tapir 1.8.0. Docs: https://archicad-api.com/archicad-addon/#GetHotlinkSourceStatus
 
 Parameters:
 
-- `hotlinks` (array of HotlinkSourceReference, required): The source files of hotlinks of the project, for example the location of each node GetHotlinks returns.
+- `hotlinks` (array of HotlinkSourceReference, required): The source files of hotlinks of the project: the location of each node GetHotlinks returns. Archicad tells the status only of these; any other path, an existing file or not, gets an error item saying it is not the source of a hotlink of this project.
 
 Returns:
 
@@ -678,7 +676,7 @@ Group: Project Commands. Added in Tapir 1.0.7. Docs: https://archicad-api.com/ar
 
 Parameters:
 
-- `projectFilePath` (string, required): The target project file to open.
+- `projectFilePath` (string, required): The target project file to open, a .pln or a .pla. Opening a .pla shows Archicad's dialog for the archive's library parts, which someone has to answer.
 
 
 Grasshopper: `OpenProjectComponent`
@@ -754,9 +752,9 @@ Group: Project Commands. Added in Tapir 1.6.0. Docs: https://archicad-api.com/ar
 
 Parameters:
 
-- `archiveFilePath` (string, required): Absolute path of the .pla archive to write. An existing file is overwritten, unless overwrite is false. The archive becomes the open project, as Save As does.
+- `archiveFilePath` (string, required): Absolute path of the .pla archive to write. An existing file is overwritten, unless overwrite is false. A Teamwork project stays open as the shared project (tried in Archicad 27); whether a solo project switches to the archive, as Save As does, is not checked.
 - `overwrite` (boolean): Optional, true by default. false refuses to save when a file already exists at archiveFilePath, and writes nothing.
-- `includeLibraryParts` (boolean): Optional, true by default. Whether the library parts the project uses go into the archive, which makes the archive usable as a linked library of another project.
+- `includeLibraryParts` (boolean): Optional, true by default. Whether the full library goes into the archive, which makes the archive usable as a linked library of another project. With false the archive is much smaller, and in Archicad 27 it still held every library part placed in the project.
 - `includeProperties` (boolean): Optional, true by default. Whether the properties go into the archive.
 - `includeTextures` (boolean): Optional, false by default. Whether the linked textures go into the archive.
 - `includeBackgroundPicture` (boolean): Optional, false by default. Whether the background picture goes into the archive.
@@ -900,10 +898,7 @@ Parameters:
 
 Returns:
 
-- `dimensionStandards` (array of object, required)
-  - `index` (integer, required): The 1-based index of the dimension standard.
-  - `name` (string, required): The name of the dimension standard, as the dimensionStyle of GetViewSettings and SetViewSettings.
-  - `settings` (object, required)
+- `dimensionStandards` (array of DimensionStandard, required)
 
 Grasshopper: `GetDimensionStandardsComponent`
 
@@ -961,89 +956,97 @@ Example: [archicad-addon/Examples/Project/SetLast3DDefaultLevels.py](https://git
 
 ### GetProjectPreferences
 
-Gets pages of the project preferences (Options > Project Preferences): the working units, the dimensions, the calculation units, the zones and the reference levels, and the Floor Plan Cut Plane Settings. Further pages may follow.
+Gets pages of the project preferences (Options > Project Preferences): the working units, the dimensions, the calculation units, the calculation rules (conditional element rules and insulation and air fills), the zones, the reference levels, the legacy settings, the layouts settings and the data safety settings (the temporary folder), the Floor Plan Cut Plane Settings, and the Imaging and Calculation page of the Work Environment.
 
 Group: Project Commands. Added in Tapir 1.7.3. Docs: https://archicad-api.com/archicad-addon/#GetProjectPreferences
 
 Parameters:
 
-- `preferenceTypes` (array of string ("WorkingUnits", "Dimensions", "CalculationUnits", "Zones", "ReferenceLevels", "FloorPlanCutPlane")): The preference pages to get. Every page when missing.
+- `preferenceTypes` (array of ProjectPreferenceType): The preference pages to get. Every page when missing.
 
 Returns:
 
-- `workingUnits` (object): The Working Units page: the units and the number of decimals the model's lengths, areas, volumes and angles are shown with.
-  - `length` (object, required)
-  - `area` (object, required)
-  - `volume` (object, required)
-  - `angle` (object, required)
-- `dimensions` (object): The Dimensions page: the dimension standard and the format (unit, decimals, extra accuracy and zero handling) of each dimension type.
-  - `dimensionStandardIndex` (integer, required): The index of the dimension standard the page follows.
-  - `linear` (object, required): The format of the linear dimensions.
-  - `angle` (object, required): The format of the angle dimensions.
-  - `radial` (object, required): The format of the radial dimensions.
-  - `level` (object, required): The format of the level dimensions.
-  - `elevation` (object, required): The format of the elevation dimensions.
-  - `doorWindow` (object, required): The format of the door, window and skylight dimensions.
-  - `parapet` (object, required): The format of the sill height (parapet) dimensions.
-  - `area` (object, required): The format of the area values the dimensions show (area calculations).
-- `calculationUnits` (object): The Calculation Units page: the units, the number of decimals and the extra accuracy of the values in element lists and schedules. GetCalculationUnits answers the same page.
-  - `length` (object, required)
-  - `area` (object, required)
-  - `volume` (object, required)
-  - `angle` (object, required)
-- `zones` (object): The Zones page: the reduction of the calculated zone area under a low ceiling. The wall inset (niche) sizes of the page are not available through the API.
-  - `lowCeilingAreaReduction` (object, required): Up to three ceiling height limits split a zone into height ranges; the area of each range is reduced by its own percent in the calculated area of the zone.
-- `referenceLevels` (object): The Reference Levels page: two named levels that elevations can be measured from, besides Project Zero and the stories.
-  - `level1` (object, required): The first reference level.
-  - `level2` (object, required): The second reference level.
-- `floorPlanCutPlane` (object): The Floor Plan Cut Plane Settings (Document > Floor Plan Cut Plane): where the floor plan cuts the model and which range of it the floor plan shows.
-  - `cutPlaneHeight` (number, required): The height of the cut plane from the current story in meters.
-  - `topLevel` (object, required): The top of the floor plan range: elements are shown up to this level.
-  - `bottomLevel` (object, required): The bottom of the floor plan range: elements are shown down to this level.
-  - `absoluteDisplayLimit` (number, required): The absolute display limit from Project Zero in meters: elements set to show on the floor plan down to the absolute display limit are shown down to this level.
+- `workingUnits` (WorkingUnitPreferences)
+- `dimensions` (DimensionPreferences)
+- `calculationUnits` (CalculationUnitPreferences)
+- `zones` (ZonePreferences)
+- `referenceLevels` (ProjectReferenceLevels)
+- `floorPlanCutPlane` (FloorPlanCutPlanePreferences)
+- `legacy` (object): The Legacy page: settings kept for compatibility with projects made in earlier Archicad versions.
+  - `columnIntersectionPriority` (integer, required): The priority of columns when they intersect other elements, as set on the page.
+  - `aboveHomeStoryLineTypeId` (AttributeId, required): The line type of construction elements shown above their home story. It affects library parts only when their Use Symbol Linetypes checkbox is off, and not ghost story elements.
+  - `belowHomeStoryLineTypeId` (AttributeId, required): The line type of construction elements shown below their home story. It affects library parts only when their Use Symbol Linetypes checkbox is off, and not ghost story elements.
+  - `roofContourDisplay` (string ("AllVisibleContours", "OnlyTheTopSurface"), required): How roofs are shown: with all their visible contours, or only with their top surface (the earlier way).
+  - `useLegacyIntersections` (boolean, required): Use the legacy intersection and surface methods for model elements.
+  - `hideZonesOnSections` (boolean, required): Hide zones on sections.
+- `imagingAndCalculation` (object): The Imaging and Calculation page of the Work Environment (Options > Work Environment), not of the Project Preferences: these settings belong to the user's Archicad, not to the project.
+  - `autoRebuild3D` (boolean, required): Rebuild the 3D window whenever it is brought to the front.
+  - `activate3DOnChange` (boolean, required): Bring the 3D window to the front whenever the 3D projection settings or the rendering mode change.
+  - `keepZoomedSection` (boolean, required): Keep the magnified detail of a section window when it is rebuilt.
+  - `showProgressWindow` (boolean, required): Show the 3D progress window.
+  - `interruptOnError` (boolean, required): Interrupt imaging processes with error messages.
+  - `progressSounds` (boolean, required): Play sounds for 3D processes.
+  - `generate3DReport` (boolean, required): Write the 3D report.
+  - `reportLevel` (string ("No", "Brief", "Short", "Detailed", "Full"), required): The level of detail of the 3D report.
+  - `selectedElementsListing` (string ("ShowAlert", "ListAll", "UseFilters"), required): How selected elements are listed: ShowAlert asks each time, ListAll lists every selected element, UseFilters applies the filters set for the listing.
+- `layouts` (object): The Layouts page.
+  - `masterItemsColor` (ColorRGB, required): The color master items are shown in on layouts, when useOwnMasterItemsColor is false.
+  - `useOwnMasterItemsColor` (boolean, required): Show the master items in their own colors instead of masterItemsColor.
+  - `adjustDrawingFrameToViewZoom` (boolean, required): When a model view is placed onto a layout, fit its drawing frame to the zoomed area of the view.
+- `dataSafety` (object): The Data Safety page. Read only: Archicad does not let add-ons change it, so SetProjectPreferences has no dataSafety page.
+  - `temporaryFolder` (string, required): The path of the folder Archicad keeps its temporary files in; empty when Archicad gives none.
+- `calculationRules` (object): The Calculation Rules page: the conditional rules that leave small holes out of element quantities, and the fills counted as insulation and air in walls, roofs and shells. A list given to SetProjectPreferences replaces the whole list on the page.
+  - `elementRules` (array of object, required): The conditional element rules. Each rule ignores the holes smaller than its holeLimit in a quantity (propertyType) of the given element types.
+  - `wallInsulationFills` (AttributeIds, required): The fills counted as insulation in walls.
+  - `wallAirFills` (AttributeIds, required): The fills counted as air in walls.
+  - `roofInsulationFills` (AttributeIds, required): The fills counted as insulation in roofs.
+  - `shellInsulationFills` (AttributeIds, required): The fills counted as insulation in shells.
 
 Grasshopper: `GetProjectPreferencesComponent`
 
-Example: [archicad-addon/Examples/Project/GetProjectPreferences.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Project/GetProjectPreferences.py): Prints the working units, the reference levels and the floor plan cut plane with GetProjectPreferences. Without preferenceTypes every page is returned.
+Example: [archicad-addon/Examples/Project/GetProjectPreferences.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Project/GetProjectPreferences.py): Prints the working units, the reference levels, the floor plan cut plane, the legacy settings, the calculation rules and the temporary folder with GetProjectPreferences. Without preferenceTypes every page is returned. ImagingAndCalculation is the Work Environment page of the same name.
 
 ### SetProjectPreferences
 
-Changes pages of the project preferences (Options > Project Preferences): the working units, the dimensions, the calculation units, the zones and the reference levels, and the Floor Plan Cut Plane Settings. Only the given fields change, the rest of each page keeps its value. In Teamwork the PreferencesDialog lockable object set has to be reserved first (ReserveLockableObjectSet). Available from Archicad 27.
+Changes pages of the project preferences (Options > Project Preferences): the working units, the dimensions, the calculation units, the calculation rules, the zones, the reference levels, the legacy settings and the layouts settings, the Floor Plan Cut Plane Settings, and the Imaging and Calculation page of the Work Environment. The data safety page is read only. Only the given fields change, the rest of each page keeps its value. In Teamwork the PreferencesDialog lockable object set has to be reserved first (ReserveLockableObjectSet). Available from Archicad 27.
 
 Group: Project Commands. Added in Tapir 1.7.3. Docs: https://archicad-api.com/archicad-addon/#SetProjectPreferences
 
 Parameters:
 
-- `workingUnits` (object): The Working Units page: the units and the number of decimals the model's lengths, areas, volumes and angles are shown with.
-  - `length` (object)
-  - `area` (object)
-  - `volume` (object)
-  - `angle` (object)
-- `dimensions` (object): The Dimensions page: the dimension standard and the format (unit, decimals, extra accuracy and zero handling) of each dimension type.
-  - `dimensionStandardIndex` (integer): The index of the dimension standard the page follows.
-  - `linear` (object): The format of the linear dimensions.
-  - `angle` (object): The format of the angle dimensions.
-  - `radial` (object): The format of the radial dimensions.
-  - `level` (object): The format of the level dimensions.
-  - `elevation` (object): The format of the elevation dimensions.
-  - `doorWindow` (object): The format of the door, window and skylight dimensions.
-  - `parapet` (object): The format of the sill height (parapet) dimensions.
-  - `area` (object): The format of the area values the dimensions show (area calculations).
-- `calculationUnits` (object): The Calculation Units page: the units, the number of decimals and the extra accuracy of the values in element lists and schedules. GetCalculationUnits answers the same page.
-  - `length` (object)
-  - `area` (object)
-  - `volume` (object)
-  - `angle` (object)
-- `zones` (object): The Zones page: the reduction of the calculated zone area under a low ceiling. The wall inset (niche) sizes of the page are not available through the API.
-  - `lowCeilingAreaReduction` (object): Up to three ceiling height limits split a zone into height ranges; the area of each range is reduced by its own percent in the calculated area of the zone.
-- `referenceLevels` (object): The Reference Levels page: two named levels that elevations can be measured from, besides Project Zero and the stories.
-  - `level1` (object): The first reference level.
-  - `level2` (object): The second reference level.
-- `floorPlanCutPlane` (object): The Floor Plan Cut Plane Settings (Document > Floor Plan Cut Plane): where the floor plan cuts the model and which range of it the floor plan shows.
-  - `cutPlaneHeight` (number): The height of the cut plane from the current story in meters.
-  - `topLevel` (object): The top of the floor plan range: elements are shown up to this level.
-  - `bottomLevel` (object): The bottom of the floor plan range: elements are shown down to this level.
-  - `absoluteDisplayLimit` (number): The absolute display limit from Project Zero in meters: elements set to show on the floor plan down to the absolute display limit are shown down to this level.
+- `workingUnits` (WorkingUnitPreferencesUpdate)
+- `dimensions` (DimensionPreferencesUpdate)
+- `calculationUnits` (CalculationUnitPreferencesUpdate)
+- `zones` (ZonePreferencesUpdate)
+- `referenceLevels` (ProjectReferenceLevelsUpdate)
+- `floorPlanCutPlane` (FloorPlanCutPlanePreferencesUpdate)
+- `legacy` (object): The Legacy page: settings kept for compatibility with projects made in earlier Archicad versions.
+  - `columnIntersectionPriority` (integer): The priority of columns when they intersect other elements, as set on the page.
+  - `aboveHomeStoryLineTypeId` (AttributeId): The line type of construction elements shown above their home story. It affects library parts only when their Use Symbol Linetypes checkbox is off, and not ghost story elements.
+  - `belowHomeStoryLineTypeId` (AttributeId): The line type of construction elements shown below their home story. It affects library parts only when their Use Symbol Linetypes checkbox is off, and not ghost story elements.
+  - `roofContourDisplay` (string ("AllVisibleContours", "OnlyTheTopSurface")): How roofs are shown: with all their visible contours, or only with their top surface (the earlier way).
+  - `useLegacyIntersections` (boolean): Use the legacy intersection and surface methods for model elements.
+  - `hideZonesOnSections` (boolean): Hide zones on sections.
+- `imagingAndCalculation` (object): The Imaging and Calculation page of the Work Environment (Options > Work Environment), not of the Project Preferences: these settings belong to the user's Archicad, not to the project.
+  - `autoRebuild3D` (boolean): Rebuild the 3D window whenever it is brought to the front.
+  - `activate3DOnChange` (boolean): Bring the 3D window to the front whenever the 3D projection settings or the rendering mode change.
+  - `keepZoomedSection` (boolean): Keep the magnified detail of a section window when it is rebuilt.
+  - `showProgressWindow` (boolean): Show the 3D progress window.
+  - `interruptOnError` (boolean): Interrupt imaging processes with error messages.
+  - `progressSounds` (boolean): Play sounds for 3D processes.
+  - `generate3DReport` (boolean): Write the 3D report.
+  - `reportLevel` (string ("No", "Brief", "Short", "Detailed", "Full")): The level of detail of the 3D report.
+  - `selectedElementsListing` (string ("ShowAlert", "ListAll", "UseFilters")): How selected elements are listed: ShowAlert asks each time, ListAll lists every selected element, UseFilters applies the filters set for the listing.
+- `layouts` (object): The Layouts page.
+  - `masterItemsColor` (ColorRGB): The color master items are shown in on layouts, when useOwnMasterItemsColor is false.
+  - `useOwnMasterItemsColor` (boolean): Show the master items in their own colors instead of masterItemsColor.
+  - `adjustDrawingFrameToViewZoom` (boolean): When a model view is placed onto a layout, fit its drawing frame to the zoomed area of the view.
+- `calculationRules` (object): The Calculation Rules page: the conditional rules that leave small holes out of element quantities, and the fills counted as insulation and air in walls, roofs and shells. A list given to SetProjectPreferences replaces the whole list on the page.
+  - `elementRules` (array of object): The conditional element rules. Each rule ignores the holes smaller than its holeLimit in a quantity (propertyType) of the given element types.
+  - `wallInsulationFills` (AttributeIds): The fills counted as insulation in walls.
+  - `wallAirFills` (AttributeIds): The fills counted as air in walls.
+  - `roofInsulationFills` (AttributeIds): The fills counted as insulation in roofs.
+  - `shellInsulationFills` (AttributeIds): The fills counted as insulation in shells.
 
 Returns:
 
@@ -1053,10 +1056,14 @@ Returns:
 - `zones` (ExecutionResult)
 - `referenceLevels` (ExecutionResult)
 - `floorPlanCutPlane` (ExecutionResult)
+- `legacy` (ExecutionResult)
+- `imagingAndCalculation` (ExecutionResult)
+- `layouts` (ExecutionResult)
+- `calculationRules` (ExecutionResult)
 
 Grasshopper: `SetProjectPreferencesComponent`
 
-Example: [archicad-addon/Examples/Project/SetProjectPreferences.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Project/SetProjectPreferences.py): Sets the working length unit to millimeters and the floor plan cut plane height to 1.2 m with SetProjectPreferences, then restores both. Only the given fields change. In Teamwork the PreferencesDialog lockable object set must be reserved first. Requires Archicad 27 or later.
+Example: [archicad-addon/Examples/Project/SetProjectPreferences.py](https://github.com/ENZYME-APD/tapir-archicad-automation/blob/main/archicad-addon/Examples/Project/SetProjectPreferences.py): Sets the working length unit to millimeters, the floor plan cut plane height to 1.2 m and the color of master items on layouts to red with SetProjectPreferences, then restores all three. Only the given fields change. The DataSafety page cannot be set. In Teamwork the PreferencesDialog lockable object set must be reserved first. Requires Archicad 27 or later.
 
 ### ConvertUnitValues
 
@@ -1144,7 +1151,7 @@ Example: [archicad-addon/Examples/Project/SetGeoLocation.py](https://github.com/
 
 ### SetPlaceSettings
 
-Changes the place settings of the project: location (longitude, latitude, altitude, north), date, time, summer time and time zone. Only the given fields change. Returns the settings read back, with the sun position Archicad calculated for them. Available from Archicad 27.
+Changes the place settings of the project: location (longitude and latitude in degrees, altitude in meters, north in radians), date, time, summer time and time zone. Only the given fields change. Returns the settings read back, with the sun position Archicad calculated for them. Available from Archicad 27.
 
 Group: Project Commands. Added in Tapir 1.8.0. Docs: https://archicad-api.com/archicad-addon/#SetPlaceSettings
 
@@ -1155,10 +1162,10 @@ Parameters:
 Returns:
 
 - `placeInfo` (object, required): The place settings read back after the change. sunAngXY and sunAngZ are the sun position Archicad calculated for the place, date and time, in radians.
-  - `longitude` (number, required)
-  - `latitude` (number, required)
-  - `altitude` (number, required)
-  - `north` (number, required)
+  - `longitude` (number, required): Longitude in degrees.
+  - `latitude` (number, required): Latitude in degrees.
+  - `altitude` (number, required): Altitude in meters.
+  - `north` (number, required): The direction of geographic north in the project's XY plane, in radians (not degrees, unlike longitude and latitude). Counted counterclockwise, like sunAngXY, which it turns by the same angle.
   - `year` (integer, required)
   - `month` (integer, required)
   - `day` (integer, required)
@@ -1168,8 +1175,8 @@ Returns:
   - `sumTime` (boolean, required)
   - `timeZoneInMinutes` (integer, required)
   - `timeZoneOffset` (integer, required)
-  - `sunAngXY` (number, required)
-  - `sunAngZ` (number, required)
+  - `sunAngXY` (number, required): The sun azimuth in radians, counted counterclockwise, not clockwise like a compass bearing: sunAngXY = north - the compass bearing of the sun (clockwise from geographic north, in radians), modulo 2 pi. CalculateSunPosition and GetSunSettings return it in degrees as azimuth.
+  - `sunAngZ` (number, required): The sun altitude in radians: its elevation above the horizon.
 
 Grasshopper: `SetPlaceSettingsComponent`
 
@@ -1276,7 +1283,7 @@ Example: [archicad-addon/Examples/Project/GetSunSettings.py](https://github.com/
 
 ### CalculateSunPosition
 
-Calculates the sun position (azimuth and altitude in degrees) for a date and time, at the project location unless another one is given, without changing the project.
+Calculates the sun position (azimuth and altitude in degrees; the azimuth counted counterclockwise, not clockwise like a compass bearing, and turned by the location's north) for a date and time, at the project location unless another one is given, without changing the project.
 
 Group: Project Commands. Added in Tapir 1.8.0. Docs: https://archicad-api.com/archicad-addon/#CalculateSunPosition
 
@@ -1379,18 +1386,12 @@ Group: Project Commands. Added in Tapir 2.0.0. Docs: https://archicad-api.com/ar
 
 Parameters:
 
-- `names` (array of object, required): The words or phrases to look up in the open project, for example taken from a user's question.
-  - `name` (string, required): The word or phrase.
-  - `kind` (NameKind): The kind of item the word names. When it is left out, every kind is searched.
+- `names` (array of NameToResolve, required): The words or phrases to look up in the open project, for example taken from a user's question.
 - `maxCloseMatches` (integer): The most close matches returned for one word, best first. The default is 5.
 
 Returns:
 
-- `results` (array of object, required): One result for each of the given names, in the same order.
-  - `name` (string, required): The given word or phrase.
-  - `status` (string ("found", "closeMatches", "notFound"), required): found: an item of the project has exactly this name (see found). closeMatches: no item has exactly this name, but some are close (see closeMatches). notFound: nothing in the project is close to it; the project has no such item, so it must not be guessed.
-  - `found` (array of NameMatch, required): The items named exactly so (the same characters), with match 'exact'. More than one when items of different kinds, or several stories, have the name.
-  - `closeMatches` (array of NameMatch, required): When nothing is named exactly so: the nearest items, best first. Empty when the status is found or notFound.
+- `results` (array of ResolvedName, required): One result for each of the given names, in the same order.
 
 Grasshopper: `ResolveNamesComponent`
 
@@ -1421,6 +1422,15 @@ array of ElementIdOrError: A list of element identifiers or errors.
 
 object: The identifier of an element.
 - `guid` (Guid, required)
+
+### AttributeIds
+
+array of AttributeIdArrayItem: A list of attributes.
+
+### AttributeIdArrayItem
+
+object
+- `attributeId` (AttributeId, required)
 
 ### AttributeId
 
@@ -1456,7 +1466,7 @@ object: The place settings to change (API_PlaceInfo), with its field names. Only
 - `longitude` (number): Longitude in degrees.
 - `latitude` (number): Latitude in degrees.
 - `altitude` (number): Altitude in meters.
-- `north` (number): The north direction in radians.
+- `north` (number): The direction of geographic north in the project's XY plane, in radians (not degrees, unlike longitude and latitude). Counted counterclockwise, like the sun azimuth, which it turns by the same angle.
 - `year` (integer)
 - `month` (integer)
 - `day` (integer)
@@ -1485,6 +1495,56 @@ object
 - `projectInfoGroupId` (ProjectInfoGroupId, required)
 - `beforeProjectInfoGroupId` (ProjectInfoGroupId): The group to move the group before. When omitted, the group is moved to the end of the group list.
 
+### HotlinkNodeChange
+
+object: Changes to one hotlink node.
+- `hotlinkNodeId` (HotlinkNodeId, required)
+- `sourceLocation` (string, required): Absolute path of the new module source file (.mod or .pln).
+
+### HotlinkNodeReference
+
+object: A reference to one hotlink node.
+- `hotlinkNodeId` (HotlinkNodeId, required)
+
+### HotlinkSourceStatus
+
+string ("AuthCanceld", "SourceMissing", "SourceAvailable", "SourceNotAccessible", "SourceIncompatible", "SourceOffline"): The API_HotlinkSourceStatus value without its prefix (AuthCanceld is spelled as in the API).
+
+### ProjectInfoFieldMove
+
+object
+- `projectInfoFieldId` (ProjectInfoFieldId, required)
+- `projectInfoGroupId` (ProjectInfoGroupId, required): The group to move the field to. To reorder a field within its group, give its current group.
+- `beforeProjectInfoFieldId` (ProjectInfoFieldId): The field of the target group to move the field before. When omitted, the field is moved to the end of the group.
+
+### ProjectInfoFieldRename
+
+object
+- `projectInfoFieldId` (ProjectInfoFieldId, required)
+- `name` (string, required): The new name of the field. It must not be used by another field.
+
+### ResolvedName
+
+object: The lookup result for one requested name.
+- `name` (string, required): The given word or phrase.
+- `status` (NameResolutionStatus, required)
+- `found` (array of NameMatch, required): The items named exactly so (the same characters), with match 'exact'. More than one when items of different kinds, or several stories, have the name.
+- `closeMatches` (array of NameMatch, required): When nothing is named exactly so: the nearest items, best first. Empty when the status is found or notFound.
+
+### NameResolutionStatus
+
+string ("found", "closeMatches", "notFound"): found: an item of the project has exactly this name (see found). closeMatches: no item has exactly this name, but some are close (see closeMatches). notFound: nothing in the project is close to it; the project has no such item, so it must not be guessed.
+
+### NameToResolve
+
+object: A name and the kind of project item to look it up among.
+- `name` (string, required): The word or phrase.
+- `kind` (NameKind): The kind of item the word names. When it is left out, every kind is searched.
+
+### StoryInsertionPosition
+
+string ("Above", "Below"): Whether the new story is inserted directly above or directly below the story of storyIndex.
+
 ### HotlinkSourceReference
 
 object
@@ -1493,13 +1553,13 @@ object
 ### HotlinkSourceStatusResult
 
 object
-- `status` (string ("AuthCanceld", "SourceMissing", "SourceAvailable", "SourceNotAccessible", "SourceIncompatible", "SourceOffline"), required): The API_HotlinkSourceStatus value without its prefix (AuthCanceld is spelled as in the API).
+- `status` (HotlinkSourceStatus, required)
 
 ### UnitValueConversionData
 
 object
 - `value` (number, required): The value to convert, in meters, square meters, cubic meters or radians, matching the kind of the preference.
-- `preference` (string ("WorkModel", "WorkLayout", "WorkAngle", "DimLinear", "DimAngle", "DimRadial", "DimLevel", "DimElevation", "DimDoorWindow", "DimParapet", "DimArea", "CalcLength", ...), required): The Project Preference whose unit and rounding are applied: WorkModel, WorkLayout and WorkAngle are the Working Units; the Dim ones are the Dimensions (DimDoorWindow the door, window and skylight dimensions, DimParapet the sill height, DimArea the area calculations); the Calc ones are the Calculation Units & Rules.
+- `preference` (UnitValuePreference, required)
 
 ### ConvertedUnitValue
 
@@ -1569,6 +1629,20 @@ object
 
 HotlinkNodeCreated or ErrorItem: The created (or already existing) node's guid, or an error.
 
+### HotlinkNodeChanged
+
+object: The result of a successful relink or update of a hotlink node.
+- `success` (boolean (true), required)
+- `hotlinkNodeId` (HotlinkNodeId, required): The id the node has afterwards, the one GetHotlinks lists and the commands that take a node need from now on. Archicad may give a relinked or updated node a new id and move its placed instances to it; the id given is then no longer the node.
+
+### HotlinkNodeChangedOrFailed
+
+HotlinkNodeChanged or FailedExecutionResult: The node's id afterwards, or why the change failed.
+
+### HotlinkNodeChangeResults
+
+array of HotlinkNodeChangedOrFailed: One result per requested node, in order: success with the id the node has afterwards, or why it failed.
+
 ### HotlinkOwnersOfElement
 
 object: The hotlink an element comes from. Both ids are omitted when the element is not part of a hotlinked module.
@@ -1591,7 +1665,7 @@ object: 2D coordinate.
 object: 3D coordinate.
 - `x` (number, required): X value of the coordinate.
 - `y` (number, required): Y value of the coordinate.
-- `z` (number, required): Z value of the coordinate.
+- `z` (number): Z value of the coordinate. 0 when left out.
 
 ### ColorRGB
 
@@ -1718,6 +1792,22 @@ object: The identifier of a property group.
 object: The identifier of a property.
 - `guid` (Guid, required)
 
+### PropertyType
+
+string ("StaticBuiltIn", "DynamicBuiltIn", "Custom")
+
+### PropertyCollectionType
+
+string ("Undefined", "Single", "List", "SingleChoiceEnumeration", "MultipleChoiceEnumeration")
+
+### PropertyValueType
+
+string ("Undefined", "Integer", "Real", "String", "Boolean", "Guid")
+
+### PropertyMeasureType
+
+string ("Undefined", "Default", "Length", "Area", "Volume", "Angle")
+
 ### ClassificationSystemId
 
 object: The identifier of a classification system.
@@ -1752,6 +1842,10 @@ CreatedProjectInfoField or ErrorItem: A created project info field or an error.
 ### CreatedProjectInfoFieldsOrErrors
 
 array of CreatedProjectInfoFieldOrError: A list of created project info fields or errors, one per requested field.
+
+### UnitValuePreference
+
+string ("WorkModel", "WorkLayout", "WorkAngle", "DimLinear", "DimAngle", "DimRadial", "DimLevel", "DimElevation", "DimDoorWindow", "DimParapet", "DimArea", "CalcLength", ...): The Project Preference whose unit and rounding are applied: WorkModel, WorkLayout and WorkAngle are the Working Units; the Dim ones are the Dimensions (DimDoorWindow the door, window and skylight dimensions, DimParapet the sill height, DimArea the area calculations); the Calc ones are the Calculation Units & Rules.
 
 ### Zoom
 
@@ -1807,7 +1901,7 @@ object
 - `longitude` (number, required): longitude in degrees
 - `latitude` (number, required): latitude in degrees
 - `altitude` (number, required): altitude in meters
-- `north` (number, required): north direction in radians
+- `north` (number, required): The direction of geographic north in the project's XY plane, in radians (not degrees, unlike longitude and latitude). Counted counterclockwise, like the sun azimuth, which it turns by the same angle.
 
 ### SurveyPoint
 
@@ -1824,7 +1918,7 @@ object
 - `longitude` (number): longitude in degrees
 - `latitude` (number): latitude in degrees
 - `altitude` (number): altitude in meters
-- `north` (number): north direction in radians
+- `north` (number): The direction of geographic north in the project's XY plane, in radians (not degrees, unlike longitude and latitude). Counted counterclockwise, like the sun azimuth, which it turns by the same angle.
 
 ### SurveyPointUpdate
 
@@ -1860,7 +1954,7 @@ object: The fields of the date and time to use instead of the project's; the fie
 ### SunPosition
 
 object: The position of the sun as Archicad calculates it from a date, time and location, in degrees.
-- `azimuth` (number, required): The sun azimuth in degrees: the direction of the sun in the project's XY plane, as the 3D Projection Settings show it.
+- `azimuth` (number, required): The sun azimuth in degrees: the direction of the sun in the project's XY plane, as the 3D Projection Settings show it. It is counted counterclockwise, not clockwise like a compass bearing: azimuth = north of the project location (converted from radians to degrees) - the compass bearing of the sun (clockwise from geographic north), modulo 360. With north 0 it is 360 - the compass bearing: a morning sun at bearing 100 (east) has azimuth 260.
 - `altitude` (number, required): The sun altitude in degrees: the elevation of the sun above the horizon, as the 3D Projection Settings show it.
 
 ### StoryParameters
@@ -1952,6 +2046,317 @@ object
 - `proxyElementId` (ElementId, required): The proxy element in the current project.
 - `sourceElementId` (ElementId, required): The element in the hotlink's source file the proxy was made from.
 
+### ProjectPreferenceType
+
+string ("WorkingUnits", "Dimensions", "CalculationUnits", "Zones", "ReferenceLevels", "FloorPlanCutPlane", "Legacy", "ImagingAndCalculation", "Layouts", "DataSafety", "CalculationRules")
+
+### WorkingUnitPreferences
+
+object: The Working Units page: the units and the number of decimals the model's lengths, areas, volumes and angles are shown with.
+- `length` (WorkingUnitLengthFormat, required)
+- `area` (WorkingUnitAreaFormat, required)
+- `volume` (WorkingUnitVolumeFormat, required)
+- `angle` (AngleUnitFormat, required)
+
+### WorkingUnitLengthFormat
+
+object
+- `unit` (LengthType, required)
+- `decimals` (integer, required): Number of decimals to display for length values.
+- `roundInch` (integer, required): Rounding of the fractional inch units, as the denominator of the smallest fraction shown: 1, 2, 4, 8, 16, 32 or 64.
+
+### WorkingUnitAreaFormat
+
+object
+- `unit` (AreaType, required)
+- `decimals` (integer, required): Number of decimals to display for area values.
+
+### WorkingUnitVolumeFormat
+
+object
+- `unit` (VolumeType, required)
+- `decimals` (integer, required): Number of decimals to display for volume values.
+
+### CalculationUnitPreferences
+
+object: The Calculation Units page: the units, the number of decimals and the extra accuracy of the values in element lists and schedules. GetCalculationUnits answers the same page.
+- `length` (CalculationUnitLengthFormat, required)
+- `area` (CalculationUnitAreaFormat, required)
+- `volume` (CalculationUnitVolumeFormat, required)
+- `angle` (AngleUnitFormat, required)
+
+### CalculationUnitLengthFormat
+
+object
+- `unit` (LengthType, required)
+- `accuracy` (AccuracyType, required)
+- `decimals` (integer, required): Number of decimals to display for length values.
+
+### DimensionPreferences
+
+object: The Dimensions page: the dimension standard and the format (unit, decimals, extra accuracy and zero handling) of each dimension type.
+- `dimensionStandardIndex` (integer, required): The index of the dimension standard the page follows.
+- `linear` (LengthDimensionFormat, required): The format of the linear dimensions.
+- `angle` (AngleDimensionFormat, required)
+- `radial` (LengthDimensionFormat, required): The format of the radial dimensions.
+- `level` (LengthDimensionFormat, required): The format of the level dimensions.
+- `elevation` (LengthDimensionFormat, required): The format of the elevation dimensions.
+- `doorWindow` (LengthDimensionFormat, required): The format of the door, window and skylight dimensions.
+- `parapet` (LengthDimensionFormat, required): The format of the sill height (parapet) dimensions.
+- `area` (AreaDimensionFormat, required)
+
+### LengthDimensionFormat
+
+object: The display format of a length dimension.
+- `unit` (LengthType, required)
+- `decimals` (integer, required): Number of decimals to display.
+- `roundInch` (integer, required): Rounding of the fractional inch units, as the denominator of the smallest fraction shown: 1, 2, 4, 8, 16, 32 or 64.
+- `accuracy` (AccuracyType, required)
+- `showZeroWhole` (boolean, required): Show the zero before the decimal point of values below one.
+- `showZeroInch` (boolean, required): Show zero inches in feet and inches values.
+- `hideZeroDecimals` (boolean, required): Hide the zero decimals at the end of the values.
+
+### AngleDimensionFormat
+
+object: The format of the angle dimensions.
+- `unit` (AngleType, required)
+- `decimals` (integer, required): Number of decimals to display.
+- `hideZeroDecimals` (boolean, required): Hide the zero decimals at the end of the values.
+
+### AreaDimensionFormat
+
+object: The format of the area values the dimensions show (area calculations).
+- `unit` (AreaType, required)
+- `decimals` (integer, required): Number of decimals to display.
+- `hideZeroDecimals` (boolean, required): Hide the zero decimals at the end of the values.
+
+### WorkingUnitPreferencesUpdate
+
+object: The Working Units page: the units and the number of decimals the model's lengths, areas, volumes and angles are shown with.
+- `length` (WorkingUnitLengthFormatUpdate)
+- `area` (WorkingUnitAreaFormatUpdate)
+- `volume` (WorkingUnitVolumeFormatUpdate)
+- `angle` (AngleUnitFormatUpdate)
+
+### WorkingUnitLengthFormatUpdate
+
+object
+- `unit` (LengthType)
+- `decimals` (integer): Number of decimals to display for length values.
+- `roundInch` (integer): Rounding of the fractional inch units, as the denominator of the smallest fraction shown: 1, 2, 4, 8, 16, 32 or 64.
+
+### WorkingUnitAreaFormatUpdate
+
+object
+- `unit` (AreaType)
+- `decimals` (integer): Number of decimals to display for area values.
+
+### WorkingUnitVolumeFormatUpdate
+
+object
+- `unit` (VolumeType)
+- `decimals` (integer): Number of decimals to display for volume values.
+
+### AngleUnitFormatUpdate
+
+object
+- `unit` (AngleType)
+- `decimals` (integer): Number of decimals to display for angle values.
+- `accuracy` (integer): Accuracy for angle values.
+
+### CalculationUnitPreferencesUpdate
+
+object: The Calculation Units page: the units, the number of decimals and the extra accuracy of the values in element lists and schedules. GetCalculationUnits answers the same page.
+- `length` (CalculationUnitLengthFormatUpdate)
+- `area` (CalculationUnitAreaFormatUpdate)
+- `volume` (CalculationUnitVolumeFormatUpdate)
+- `angle` (AngleUnitFormatUpdate)
+
+### CalculationUnitLengthFormatUpdate
+
+object
+- `unit` (LengthType)
+- `accuracy` (AccuracyType)
+- `decimals` (integer): Number of decimals to display for length values.
+
+### CalculationUnitAreaFormatUpdate
+
+object
+- `unit` (AreaType)
+- `accuracy` (AccuracyType)
+- `decimals` (integer): Number of decimals to display for area values.
+
+### CalculationUnitVolumeFormatUpdate
+
+object
+- `unit` (VolumeType)
+- `accuracy` (AccuracyType)
+- `decimals` (integer): Number of decimals to display for volume values.
+
+### DimensionPreferencesUpdate
+
+object: The Dimensions page: the dimension standard and the format (unit, decimals, extra accuracy and zero handling) of each dimension type. The page is read back after writing; a given field Archicad kept (Archicad 29 keeps the formats of the dimension standard) fails the item, naming the field.
+- `dimensionStandardIndex` (integer): The index of the dimension standard the page follows.
+- `linear` (LengthDimensionFormatUpdate): The format of the linear dimensions.
+- `angle` (AngleDimensionFormatUpdate)
+- `radial` (LengthDimensionFormatUpdate): The format of the radial dimensions.
+- `level` (LengthDimensionFormatUpdate): The format of the level dimensions.
+- `elevation` (LengthDimensionFormatUpdate): The format of the elevation dimensions.
+- `doorWindow` (LengthDimensionFormatUpdate): The format of the door, window and skylight dimensions.
+- `parapet` (LengthDimensionFormatUpdate): The format of the sill height (parapet) dimensions.
+- `area` (AreaDimensionFormatUpdate)
+
+### LengthDimensionFormatUpdate
+
+object: Partial changes to the display format of a length dimension.
+- `unit` (LengthType)
+- `decimals` (integer): Number of decimals to display.
+- `roundInch` (integer): Rounding of the fractional inch units, as the denominator of the smallest fraction shown: 1, 2, 4, 8, 16, 32 or 64.
+- `accuracy` (AccuracyType)
+- `showZeroWhole` (boolean): Show the zero before the decimal point of values below one.
+- `showZeroInch` (boolean): Show zero inches in feet and inches values.
+- `hideZeroDecimals` (boolean): Hide the zero decimals at the end of the values.
+
+### AngleDimensionFormatUpdate
+
+object: The format of the angle dimensions.
+- `unit` (AngleType)
+- `decimals` (integer): Number of decimals to display.
+- `hideZeroDecimals` (boolean): Hide the zero decimals at the end of the values.
+
+### AreaDimensionFormatUpdate
+
+object: The format of the area values the dimensions show (area calculations).
+- `unit` (AreaType)
+- `decimals` (integer): Number of decimals to display.
+- `hideZeroDecimals` (boolean): Hide the zero decimals at the end of the values.
+
+### DimensionStandard
+
+object: A dimension standard of the project, as listed in Options > Project Preferences > Dimensions.
+- `index` (integer, required): The 1-based index of the dimension standard.
+- `name` (string, required): The name of the dimension standard, as the dimensionStyle of GetViewSettings and SetViewSettings.
+- `settings` (DimensionStandardSettings, required)
+
+### DimensionStandardSettings
+
+object
+- `linear` (StandardLengthDimensionFormat, required)
+- `angle` (StandardAngleDimensionFormat, required)
+- `radial` (StandardLengthDimensionFormat, required)
+- `level` (StandardLengthDimensionFormat, required)
+- `elevation` (StandardLengthDimensionFormat, required)
+- `doorWindow` (StandardLengthDimensionFormat, required)
+- `parapet` (StandardLengthDimensionFormat, required)
+- `area` (AreaDimensionFormat, required)
+
+### StandardLengthDimensionFormat
+
+object
+- `unit` (LengthType, required)
+- `decimals` (integer, required): Number of decimals displayed.
+- `showSmall5` (integer, required): The extra accuracy (small 5) setting of the displayed values, 0 when off, as Archicad stores it.
+- `roundInch` (integer, required): Rounding of fractional inches.
+- `showZeroWhole` (boolean, required): Whether a zero whole part is displayed.
+- `showZeroInch` (integer, required): Whether zero inches are displayed, as Archicad stores it.
+- `hideZeroDecimals` (boolean, required): Whether trailing zero decimals are hidden.
+
+### StandardAngleDimensionFormat
+
+object
+- `unit` (AngleType, required)
+- `decimals` (integer, required): Number of decimals displayed.
+- `accuracy` (integer, required): Accuracy of the angle values.
+- `hideZeroDecimals` (boolean, required): Whether trailing zero decimals are hidden.
+
+### ZonePreferences
+
+object: The Zones page: the reduction of the calculated zone area under a low ceiling. The wall inset (niche) sizes of the page are not available through the API.
+- `lowCeilingAreaReduction` (LowCeilingAreaReduction, required)
+
+### LowCeilingAreaReduction
+
+object: Up to three ceiling height limits split a zone into height ranges; the area of each range is reduced by its own percent in the calculated area of the zone.
+- `activeHeightLimits` (integer, required): How many of the three height limits are in use: 0 (no reduction) to 3.
+- `heightLimits` (array of ZoneHeightLimit, required): The three height limits, each with the reduction of the area under it (and above the previous limit); the first activeHeightLimits of them are in use. In SetProjectPreferences the given items change the limits of the same index.
+- `reductionPercentAboveHeightLimits` (number, required): The reduction of the area above the highest height limit, in percent.
+
+### ZoneHeightLimit
+
+object
+- `height` (number, required): The ceiling height limit in meters.
+- `reductionPercent` (number, required): The reduction of the area under this limit, in percent.
+
+### ZonePreferencesUpdate
+
+object: The Zones page: the reduction of the calculated zone area under a low ceiling. The wall inset (niche) sizes of the page are not available through the API.
+- `lowCeilingAreaReduction` (LowCeilingAreaReductionUpdate)
+
+### LowCeilingAreaReductionUpdate
+
+object: Up to three ceiling height limits split a zone into height ranges; the area of each range is reduced by its own percent in the calculated area of the zone.
+- `activeHeightLimits` (integer): How many of the three height limits are in use: 0 (no reduction) to 3.
+- `heightLimits` (array of ZoneHeightLimitUpdate): The three height limits, each with the reduction of the area under it (and above the previous limit); the first activeHeightLimits of them are in use. In SetProjectPreferences the given items change the limits of the same index.
+- `reductionPercentAboveHeightLimits` (number): The reduction of the area above the highest height limit, in percent.
+
+### ZoneHeightLimitUpdate
+
+object
+- `height` (number): The ceiling height limit in meters.
+- `reductionPercent` (number): The reduction of the area under this limit, in percent.
+
+### FloorPlanCutPlanePreferences
+
+object: The Floor Plan Cut Plane Settings (Document > Floor Plan Cut Plane): where the floor plan cuts the model and which range of it the floor plan shows.
+- `cutPlaneHeight` (number, required): The height of the cut plane from the current story in meters.
+- `topLevel` (FloorPlanCutPlaneLevel, required): The top of the floor plan range: elements are shown up to this level.
+- `bottomLevel` (FloorPlanCutPlaneLevel, required): The bottom of the floor plan range: elements are shown down to this level.
+- `absoluteDisplayLimit` (number, required): The absolute display limit from Project Zero in meters: elements set to show on the floor plan down to the absolute display limit are shown down to this level.
+
+### FloorPlanCutPlaneLevel
+
+object: A floor plan display limit measured from a relative story.
+- `relativeStory` (integer, required): The story the level is measured from, relative to the current story: 0 is the current story, 1 the story above it, -1 the story below it.
+- `offset` (number, required): The offset of the level from that story in meters.
+
+### FloorPlanCutPlanePreferencesUpdate
+
+object: The Floor Plan Cut Plane Settings (Document > Floor Plan Cut Plane): where the floor plan cuts the model and which range of it the floor plan shows.
+- `cutPlaneHeight` (number): The height of the cut plane from the current story in meters.
+- `topLevel` (FloorPlanCutPlaneLevelUpdate): The top of the floor plan range: elements are shown up to this level.
+- `bottomLevel` (FloorPlanCutPlaneLevelUpdate): The bottom of the floor plan range: elements are shown down to this level.
+- `absoluteDisplayLimit` (number): The absolute display limit from Project Zero in meters: elements set to show on the floor plan down to the absolute display limit are shown down to this level.
+
+### FloorPlanCutPlaneLevelUpdate
+
+object: Partial changes to a floor plan display limit measured from a relative story.
+- `relativeStory` (integer): The story the level is measured from, relative to the current story: 0 is the current story, 1 the story above it, -1 the story below it.
+- `offset` (number): The offset of the level from that story in meters.
+
+### ProjectReferenceLevels
+
+object: The Reference Levels page: two named levels that elevations can be measured from, besides Project Zero and the stories.
+- `level1` (ProjectReferenceLevel, required): The first reference level.
+- `level2` (ProjectReferenceLevel, required): The second reference level.
+
+### ProjectReferenceLevel
+
+object: A named reference level measured from Project Zero.
+- `name` (string, required): The name of the reference level, e.g. Sea Level.
+- `elevation` (number, required): The elevation of the reference level from Project Zero in meters.
+
+### ProjectReferenceLevelsUpdate
+
+object: The Reference Levels page: two named levels that elevations can be measured from, besides Project Zero and the stories.
+- `level1` (ProjectReferenceLevelUpdate): The first reference level.
+- `level2` (ProjectReferenceLevelUpdate): The second reference level.
+
+### ProjectReferenceLevelUpdate
+
+object: Partial changes to a named reference level measured from Project Zero.
+- `name` (string): The name of the reference level, e.g. Sea Level.
+- `elevation` (number): The elevation of the reference level from Project Zero in meters.
+
 ### AngleUnitFormat
 
 object
@@ -1992,10 +2397,10 @@ object: An item of the project that a name matches, as ResolveNames returns it.
 - `propertyId` (PropertyId): The property, as GetPropertyValuesOfElements and SetPropertyValuesOfElements take it. Only for a property.
 - `propertyGroupId` (PropertyGroupId): The group of the property. Only for a property.
 - `propertyGroupName` (string): The name of the group of the property. Only for a property.
-- `propertyType` (string ("StaticBuiltIn", "DynamicBuiltIn", "Custom")): Whether the property is built in or custom. Only for a property.
-- `propertyCollectionType` (string ("Undefined", "Single", "List", "SingleChoiceEnumeration", "MultipleChoiceEnumeration")): Whether the property holds one value, a list, or one or more choices of a list of options. Only for a property.
-- `propertyValueType` (string ("Undefined", "Integer", "Real", "String", "Boolean", "Guid")): The type of the values of the property. Only for a property.
-- `propertyMeasureType` (string ("Undefined", "Default", "Length", "Area", "Volume", "Angle")): What a number value of the property measures. Only for a property; left out for the attribute index types of some built-in properties.
+- `propertyType` (PropertyType): Whether the property is built in or custom. Only for a property.
+- `propertyCollectionType` (PropertyCollectionType): Whether the property holds one value, a list, or one or more choices of a list of options. Only for a property.
+- `propertyValueType` (PropertyValueType): The type of the values of the property. Only for a property.
+- `propertyMeasureType` (PropertyMeasureType): What a number value of the property measures. Only for a property; left out for the attribute index types of some built-in properties.
 - `propertyIsEditable` (boolean): Whether the value of the property can be set. Only for a property.
 - `availability` (ClassificationItemIds): The classification items the property is available for: an element has the property only when it is classified as one of them. Only for a custom property; built-in properties have no such list.
 - `classificationSystemId` (ClassificationSystemId): The classification system, or the system of the classification item. Only for a classification.

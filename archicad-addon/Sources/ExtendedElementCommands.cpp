@@ -31488,6 +31488,7 @@ GS::ObjectState ModifyMeshesCommand::Execute (const GS::ObjectState& parameters,
             const GS::OnExit originalMemoGuard ([&originalMemo] () { ACAPI_DisposeElemMemoHdls (&originalMemo); });
             if (memoChangeMask != 0 && ACAPI_Element_GetMemo (elem.header.guid, &originalMemo, memoChangeMask) != NoError) {
                 executionResults (CreateFailedExecutionResult (APIERR_GENERAL, "Failed to read the polygon of the mesh before the change, so nothing was changed."));
+                ++nResults;
                 continue;
             }
 
@@ -31559,6 +31560,7 @@ GS::ObjectState ModifyMeshesCommand::Execute (const GS::ObjectState& parameters,
                     [] (const API_Element& before, const API_Element& after) { return CompareTypeBytes (before, after, sizeof (API_MeshType)); },
                     [] (const API_ElementMemo& before, const API_ElementMemo& after) { return ComparePolygonMemo (before, after, true); });
                 executionResults (CreateFailedExecutionResult (APIERR_GENERAL, unappliedFill.Get () + (notPutBack.IsEmpty () ? GS::UniString (" The mesh was put back as it was.") : " The mesh was not put back as it was: " + notPutBack + ".")));
+                ++nResults;
                 continue;
             }
             executionResults (CreateSuccessfulExecutionResult ());

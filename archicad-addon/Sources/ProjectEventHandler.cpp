@@ -3,6 +3,7 @@
 #include "NotificationCommands.hpp"
 #include "MigrationHelper.hpp"
 #include "Notes3D/Notes3DCommands.hpp"
+#include "NavigatorCommands.hpp"
 
 static GSErrCode ProjectEventHandler (API_NotifyEventID notifID, Int32 param)
 {
@@ -18,6 +19,8 @@ static GSErrCode ProjectEventHandler (API_NotifyEventID notifID, Int32 param)
         case APINotify_Quit:
             // The element states of CaptureElementState belong to the open project.
             ReleaseAllElementStates ();
+            // So does SetMasterLayoutContext's layout context (NavigatorCommands.hpp).
+            ReleaseMasterLayoutContext ();
             break;
         default:
             break;

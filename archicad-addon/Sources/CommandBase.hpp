@@ -278,6 +278,8 @@ GS::UniString WallReferenceLineLocationToString (API_WallReferenceLineLocationID
 API_WallReferenceLineLocationID WallReferenceLineLocationFromString (const GS::UniString& str, API_WallReferenceLineLocationID defaultValue = APIWallRefLine_Outside);
 GS::UniString ZoneRelToString (API_ZoneRelID zoneRel);
 API_ZoneRelID ZoneRelFromString (const GS::UniString& str, API_ZoneRelID defaultValue = APIZRel_Boundary);
+bool IsKnownZoneRel (const GS::UniString& str);
+GS::Optional<GS::UniString> CWBoundaryFramePositionToString (API_CWBoundaryFramePosID position);
 GS::ObjectState CreateStoryVisibilityObjectState (const API_StoryVisibility& visibility);
 API_StoryVisibility GetStoryVisibilityFromObjectState (const GS::ObjectState& os);
 GS::UniString SlabReferencePlaneLocationToString (API_SlabReferencePlaneLocationID location);
@@ -312,6 +314,12 @@ void ApplyHatchFillOrientation (const GS::ObjectState& os, API_HatchOrientation&
 // The fill category of a Hatch (API_HatchType::determination): Drafting, Cut or Cover.
 GS::UniString HatchFillCategoryToString (short determination);
 bool HatchFillCategoryFromString (const GS::UniString& str, short& determination);
+// The Line Category of a Line, PolyLine, Arc, Circle or Spline (their determination,
+// APILine_DetOrigin/DetContourLine/DetInnerLine): Drafting, Cut or SkinSeparator (definition LineCategory).
+GS::UniString LineCategoryToString (short determination);
+bool LineCategoryFromString (const GS::UniString& str, short& determination);
+// The determination (Line Category) of a Line, PolyLine, Arc, Circle or Spline.
+short GetLineFamilyDetermination (const API_Element& elem);
 
 // ACAPI_ELEMENT_MASK_SET marks only the first byte of a field, so masking a whole
 // API_HatchOrientation would let only its type through: every member is masked on its own.
@@ -429,6 +437,31 @@ double GetZPos (const short floorIndex, const double offset, const Stories& stor
 // guess that can land on the wrong floor for a Z value shared by more than one story.
 GS::Pair<short, double> ResolveFloorIndexAndOffset (const GS::ObjectState& parameters, const char* floorIndexFieldName, const double zPos, const Stories& stories);
 GS::UniString GetElementTypeNonLocalizedName (API_ElemTypeID typeID);
+
+// Compares an element as it was with the element as read back; answers an empty text when the
+// fields that matter are the same, otherwise the names of those that differ (with both values).
+using ElementCompare = std::function<GS::UniString (const API_Element& before, const API_Element& after)>;
+// Compares the memo parts given back (same contract as ElementCompare).
+using ElementMemoCompare = std::function<GS::UniString (const API_ElementMemo& before, const API_ElementMemo& after)>;
+
+// Puts an element back after Tapir changed it and then refused the item: writes original (the
+// element as ACAPI_Element_Get read it before the change) with the mask of that change, and
+// originalMemo with memoMask when the change wrote memo parts, then reads the element (and those
+// memo parts) back and compares them with compare / compareMemo. Answers an empty text only when
+// the layer, the story and everything the comparers check are as before; otherwise why not. A
+// failed write or read-back is never taken as put back. originalMemo must be a memo that was read
+// successfully before the change (never an empty one standing in for a failed read).
+GS::UniString PutElementBack (const API_Element& original, const API_Element& mask,
+                              const API_ElementMemo* originalMemo, UInt64 memoMask,
+                              const ElementCompare& compare, const ElementMemoCompare& compareMemo = nullptr);
+
+// For pointer-free type structs only (e.g. API_ZoneType, API_MeshType, API_StairType if it holds no
+// pointers — check the DevKit header): compares the typeSize bytes after the header. Doubles are
+// compared bitwise and fields Archicad recomputes make it answer "differs", so prefer a per-field
+// comparer where either applies.
+GS::UniString CompareTypeBytes (const API_Element& before, const API_Element& after, size_t typeSize);
+
+
 API_ElemTypeID GetElementTypeFromNonLocalizedName (const GS::UniString& typeStr);
 
 // The server-side element filter of #/ElementTypeFloorLayerFilter (types, floorIndices,
@@ -600,6 +633,17 @@ GS::Optional<GS::UniString> BuildSlabMemoFromGeometry (
 // ACAPI_Favorite_Get goes through it. Defined in FavoritesCommands.cpp.
 GSErrCode GetFavoriteRefusingAnalyticalSupportsAndLoads (API_Favorite& favorite);
 
+// The kind of the current window ("section", "3D document", ...) when it is a viewpoint that is not
+// set to Auto-rebuild Model: changing its renovation filter makes Archicad open a modal warning that a
+// JSON command cannot answer (#3107). Nothing otherwise. Defined in NavigatorCommands.cpp.
+GS::Optional<GS::UniString> GetNonAutoRebuildViewpointOfCurrentWindow ();
+
+// The names of every Favorite of the project. From Archicad 29 the Favorite manager lists them all, also
+// those of the MEP and Analytical element types (API_ExternalElemID with a class ID), which a loop over
+// ACAPI_Favorite_GetNum from API_FirstElemType to API_LastElemType never reaches (#3746); before Archicad 29,
+// that loop, a type ACAPI_Favorite_GetNum refuses skipped. Defined in FavoritesCommands.cpp.
+GS::Array<GS::UniString> GetAllFavoriteNames ();
+
 // One Solid Element Operation link of an element, seen from that element: the element at its other
 // end, and the link's operation and flags.
 struct SolidElementLink {
@@ -620,6 +664,14 @@ struct SolidElementLinksOfElement {
 // Reads every Solid Element Operation link of elemGuid. Defined in CommandBase.cpp.
 GSErrCode GetSolidElementLinksOfElement (const API_Guid& elemGuid, SolidElementLinksOfElement& links);
 
+// Whether the element is in the floor plan database (model elements and the 2D elements drawn
+// on the floor plan). False when its database cannot be determined. Defined in CommandBase.cpp.
+bool IsElementInFloorPlanDatabase (const API_Guid& elemGuid);
+
+// Drags the element by moveVector with ACAPI_Element_Edit (APIEdit_Drag), as MoveElements does;
+// withCopy drags a copy and leaves the original. Defined in CommandBase.cpp.
+GSErrCode MoveElement (const API_Guid& elemGuid, const API_Vector3D& moveVector, bool withCopy);
+
 // Pushes the named favorite into the tool defaults of expectedTypeId, so a subsequent
 // ACAPI_Element_GetDefaults returns the favorite's settings as the baseline for a new
 // element. Mirrors ApplyFavoritesToElementDefaultsCommand: the element state plus the
@@ -639,6 +691,14 @@ inline GSErrCode SwitchCurrentDatabaseToFloorPlan (API_DatabaseInfo& previousDat
     return SwitchCurrentDatabase (APIWind_FloorPlanID, previousDatabase, switched);
 }
 
+// Makes one database of a scan over every view and layout database the current one, and tells
+// whether to scan it. A database Archicad answers does not exist (APIERR_BADDATABASE) holds no
+// element and is skipped without a warning: a view that was never generated (#3527), or a
+// database whose window was never opened, such as a new 3D Document's, which Archicad lists
+// but answers this way until it is opened (#3159, #3814). Any other failure is named in
+// `warnings`, with its error code.
+bool ChangeToScannedDatabase (const API_DatabaseInfo& database, GS::Array<GS::UniString>& warnings);
+
 bool LoadElementHeaderByGuid (const API_Guid& elementGuid, API_Elem_Head& elementHeader);
 bool DoesElementExist (const API_Guid& elementGuid, API_ElemTypeID expectedTypeId);
 
@@ -646,6 +706,18 @@ bool DoesElementExist (const API_Guid& elementGuid, API_ElemTypeID expectedTypeI
 // "its layer is locked", APIERR_HIDDENLAY with "its layer is hidden", or NoError when the layer
 // is shown and unlocked.
 GSErrCode GetLayerChangeError (const API_AttributeIndex& layer, GS::UniString& reason);
+
+// The tool defaults (or a favorite) of a project opened from an office template can name a layer the
+// project does not have, and Archicad refuses such a new element with APIERR_BADINDEX (#3738). Call
+// it after the defaults, the favorite and the item's layerIndex are applied and before
+// ACAPI_Element_Create: when the item gave no positive "layerIndex" and the layer of the new element
+// is not in the project (layer 0, which Archicad fills in itself, is left alone), it returns the
+// error item (APIERR_BADINDEX) that names the layer and whether it came from the favorite of the
+// item or from the tool defaults, and the element must not be created. The element is never put on
+// another layer the request did not ask for: that would hide a misconfigured template from
+// layer-based views, combinations and takeoffs. takesLayerIndex: whether the command accepts
+// layerIndex, so the error says to pass it (otherwise to change the defaults).
+GS::Optional<GS::ObjectState> GetMissingDefaultLayerError (const API_Elem_Head& header, const GS::ObjectState* item, bool takesLayerIndex);
 
 // Reads the Element ID of an element, the "id" of GetDetailsOfElements: with
 // ACAPI_Element_GetElementInfoString, or the elemInfoString memo part when that fails.
@@ -668,3 +740,29 @@ GSErrCode ChangeElementId (const API_Guid& elementGuid, const GS::UniString& id)
 // so the caller is never told that an existing element does not exist (#2632). Must be called
 // inside an undoable command. Defined in CommandBase.cpp.
 GS::UniString DeleteUnfinishedElement (const API_Guid& elementGuid);
+
+// The model lives in the floor plan database, which the 3D window shows: with a section,
+// elevation, worksheet or layout current, ACAPI_ModelAccess_GenerateModelWithSeparateComponents
+// and ACAPI_ModelAccess_Get3DInfo fail with APIERR_BADDATABASE (#3573), ACAPI_Element_Create
+// refuses a morph, and the MEP create calls put the new element in that database instead of the
+// model. So the current database (not the visible window) is the floor plan while the scope
+// lives, unless the floor plan or the 3D window is current already, and the previous one is put
+// back on every exit path. GetError is the error of making the floor plan current, or NoError.
+// The constructor and destructor are defined in CommandBase.cpp, where MigrationHelper.hpp gives
+// the database calls their names before Archicad 27.
+class ModelDatabaseScope
+{
+public:
+    ModelDatabaseScope ();
+    ~ModelDatabaseScope ();
+
+    ModelDatabaseScope (const ModelDatabaseScope&) = delete;
+    ModelDatabaseScope& operator= (const ModelDatabaseScope&) = delete;
+
+    GSErrCode GetError () const { return error; }
+
+private:
+    API_DatabaseInfo    previousDatabase = {};
+    bool                switched = false;
+    GSErrCode           error = NoError;
+};

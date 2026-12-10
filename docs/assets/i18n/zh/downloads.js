@@ -35,12 +35,26 @@
         "Tapir <span data-live-value=\"release\"></span>，适用于 Archicad <span data-live-value=\"archicad-range\"></span>，支持 Windows 和 macOS。",
     "Prefer one Add-On file per Archicad version? Every <a href=\"https://github.com/ENZYME-APD/tapir-archicad-automation/releases/latest\">release</a> has them, and <a href=\"../start/#install\">Get started</a> shows how to add one by hand.":
         "想要每个 Archicad 版本单独的 Add-On 文件？每个<a href=\"https://github.com/ENZYME-APD/tapir-archicad-automation/releases/latest\">版本发布</a>都包含它们，<a href=\"../start/#install\">快速开始</a>介绍了如何手动添加。",
+    "Show how to install it for a whole office":
+        "显示如何为整个事务所安装",
+    "The installer also runs without its window, from a script or a deployment tool such as Intune or Jamf. Close Archicad, name only the Archicad versions your office uses, and run it as administrator:":
+        "安装程序也可以不显示窗口运行，由脚本或 Intune、Jamf 等部署工具启动。关闭 Archicad，只列出事务所使用的 Archicad 版本，并以管理员身份运行：",
+    "Run as administrator in a command prompt":
+        "在命令提示符中以管理员身份运行",
+    "Run in Terminal after unzipping the installer":
+        "解压安装程序后在终端中运行",
+    "Installers of releases after 2.2.0 download nothing for an Archicad whose Tapir is up to date; earlier ones download the Add-On every time they run. Fetching the installer counts too, so run it only for a new release: once a day, ask <code>api.github.com/repos/ENZYME-APD/tapir-archicad-automation/releases/latest</code> for its <code>tag_name</code> and compare it with the version you installed. Never fetch the files on a timer to see whether they changed: every fetch counts as a download.":
+        "2.2.0 之后版本的安装程序不会为 Tapir 已是最新的 Archicad 下载任何内容；更早的安装程序每次运行都会下载 Add-On。下载安装程序本身也会被计数，因此只在有新版本时运行：每天向 <code>api.github.com/repos/ENZYME-APD/tapir-archicad-automation/releases/latest</code> 查询一次其 <code>tag_name</code>，并与已安装的版本比较。切勿定时下载这些文件来查看是否有变化：每次获取都会被计为一次下载。",
+    "Every option, and how to let your deployment decide when users update, is in the <a href=\"https://github.com/ENZYME-APD/tapir-archicad-automation#installing-for-a-whole-office\">README</a>.":
+        "所有选项，以及如何由您的部署决定用户何时更新，请见 <a href=\"https://github.com/ENZYME-APD/tapir-archicad-automation#installing-for-a-whole-office\">README</a>。",
     "Downloads in numbers":
         "下载数据",
     "How often it is <em>downloaded.</em>":
         "下载了<em>多少次。</em>",
     "Every file of every release since 2022, as GitHub counts them. A download is not a person: the Add-On's update downloads each new release again, and GitHub counts how often a file was fetched, never by whom.":
         "自 2022 年以来每个版本的每个文件，按 GitHub 的统计。一次下载不等于一个人：Add-On 的更新会再次下载每个新版本，而 GitHub 只统计文件被获取的次数，从不记录是谁。",
+    "<strong class=\"callout-label\"><span aria-hidden=\"true\">⚠</span> Since 7 December 2026</strong> Many Mac Add-On files are fetched automatically, around the clock and with hardly any installer downloads, most likely by an office's own script that installs Tapir again and again. From that release on, this page counts a release's Mac Add-On files at most about 2.4 times as often as its Mac installer, as the four releases before it were downloaded, and leaves out the rest; the release page on GitHub still counts every download. If it is your script, see <a href=\"#office\">how to install it for a whole office</a>.":
+        "<strong class=\"callout-label\"><span aria-hidden=\"true\">⚠</span> 自 2026 年 12 月 7 日起</strong> 许多 Mac 版 Add-On 文件被自动下载，昼夜不停，几乎没有伴随的安装程序下载，很可能是某个事务所自己的脚本在一次又一次地安装 Tapir。从该版本起，本页对每个版本的 Mac 版 Add-On 文件最多按其 Mac 安装程序下载量的约 2.4 倍计数（与之前四个版本的下载比例相同），其余不计；GitHub 上的发布页面仍计入每一次下载。如果这是您的脚本，请参阅<a href=\"#office\">如何为整个事务所安装</a>。",
     "On Windows, the rest on a Mac":
         "在 Windows 上，其余在 Mac 上",
     "<i class=\"swatch win\"></i>Windows":
@@ -142,5 +156,7 @@
     "The download counts could not be read. Reload the page in a minute.":
         "无法读取下载次数。请在一分钟后重新加载页面。",
     "Live from GitHub, read at {time}":
-        "来自 GitHub 的实时数据，读取于 {time}"
+        "来自 GitHub 的实时数据，读取于 {time}",
+    "Without {count} Mac Add-On downloads fetched automatically (see below)":
+        "不含 {count} 次自动下载的 Mac 版 Add-On（见下文）"
 });

@@ -31,12 +31,28 @@
     'A camera with a name of its own, or an axonometric camera': 'Una camera con un nome proprio, o una camera assonometrica',
     'Name the Camera Set the camera is in. For an axonometric view, set the 3D window with <a href="../archicad-addon/#Set3DProjectionSettings">Set3DProjectionSettings</a>.':
         'Date un nome al Camera Set che contiene la camera. Per una vista assonometrica, impostate la finestra 3D con <a href="../archicad-addon/#Set3DProjectionSettings">Set3DProjectionSettings</a>.',
+    'Move a camera, or make it a two-point perspective':
+        'Spostare una camera o renderla una prospettiva a due punti',
+    'Place a new camera where it should be with <a href="../archicad-addon/#CreateCameras">CreateCameras</a> and delete the old one with <a href="../archicad-addon/#DeleteElements">DeleteElements</a>; set the two-point perspective in Archicad’s Camera Settings. <a href="../archicad-addon/#ModifyCameras">ModifyCameras</a> changes the height, view cone, roll angle, sun, pen and wait frames of a camera.':
+        'Posizionate una nuova camera dove deve stare con <a href="../archicad-addon/#CreateCameras">CreateCameras</a> ed eliminate la vecchia con <a href="../archicad-addon/#DeleteElements">DeleteElements</a>; impostate la prospettiva a due punti nelle impostazioni della camera di Archicad. <a href="../archicad-addon/#ModifyCameras">ModifyCameras</a> cambia l’altezza, il cono visivo, l’angolo di rollio, il sole, la penna e i fotogrammi di attesa di una camera.',
+    'Rename a Camera Set, or make another Camera Set the active one':
+        'Rinominare un Camera Set o rendere attivo un altro Camera Set',
+    'Rename it and make it active in Archicad. <a href="../archicad-addon/#CreateCameraSets">CreateCameraSets</a> names a new Camera Set and makes it the active one (<code>isActive</code>).':
+        'Rinominatelo e rendetelo attivo in Archicad. <a href="../archicad-addon/#CreateCameraSets">CreateCameraSets</a> dà il nome a un nuovo Camera Set e lo rende quello attivo (<code>isActive</code>).',
+    'Switch a mesh\'s cover fill to the fill of its surface material (Vectorial 3D Hatch)':
+        'Impostare il retino di copertura di una mesh sul retino del suo materiale di superficie (tratteggio vettoriale 3D)',
+    'Read it as <code>floorFill.use3DHatching</code> with <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> and set it in the Mesh Settings dialog.':
+        'Leggetelo come <code>floorFill.use3DHatching</code> con <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> e impostatelo nella finestra delle impostazioni della mesh.',
     'Remove one direction of a trim between two roofs or shells that trim each other':
         'Rimuovere una sola direzione di un taglio tra due coperture o gusci che si tagliano a vicenda',
     'Remove the trim with <a href="../archicad-addon/#RemoveElementTrims">RemoveElementTrims</a>, which removes both directions, then trim the other direction again with <a href="../archicad-addon/#TrimElements">TrimElements</a>.':
         'Rimuovete il taglio con <a href="../archicad-addon/#RemoveElementTrims">RemoveElementTrims</a>, che rimuove entrambe le direzioni, poi tagliate di nuovo l\'altra direzione con <a href="../archicad-addon/#TrimElements">TrimElements</a>.',
     'Read which slab or stair edge a railing is linked to, or link a railing to one':
         'Leggere a quale bordo di solaio o scala è collegato un parapetto, o collegare un parapetto a uno di essi',
+    'List the hidden top rail of a railing segment with the segment’s other components':
+        'Elencare il corrimano superiore nascosto di un segmento di ringhiera con gli altri componenti del segmento',
+    'Keep the top rail’s id from <a href="../archicad-addon/#GetSubelementsOfHierarchicalElements">GetSubelementsOfHierarchicalElements</a> before hiding it: <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> and <a href="../archicad-addon/#ModifyRailings">ModifyRailings</a> still take that id.':
+        'Conservate l’id del corrimano superiore letto con <a href="../archicad-addon/#GetSubelementsOfHierarchicalElements">GetSubelementsOfHierarchicalElements</a> prima di nasconderlo: <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> e <a href="../archicad-addon/#ModifyRailings">ModifyRailings</a> accettano ancora quell’id.',
     'Turn off the automatic story visibility of a railing, so the stories it is shown on can be set':
         'Disattivare la visibilità automatica sui piani di un parapetto, per poter scegliere i piani su cui è mostrato',
     'Set the Floor Plan Display, Show Projection, uncut and overhead lines or the cut line type of a mesh':
@@ -60,6 +76,8 @@
     'Move the lines or the arc of an angle dimension': 'Spostare le linee o l’arco di una quota angolare',
     'Delete it and create it again with <a href="../archicad-addon/#CreateAngleDimensions">CreateAngleDimensions</a>.':
         'Eliminatela e createla di nuovo con <a href="../archicad-addon/#CreateAngleDimensions">CreateAngleDimensions</a>.',
+    'Give the texts of a level or radial dimension a leader line':
+        'Dare una linea di richiamo ai testi di una quota di livello o radiale',
     'Change the Static dimension checkbox or the layered element options (total, core, reference line) of a linear dimension':
         'Cambiare la casella «Quota statica» o le opzioni degli elementi multistrato (totale, nucleo, linea di riferimento) di una quota lineare',
     'For a static dimension, give coordinates as its witness points in <a href="../archicad-addon/#CreateAssociativeDimensions">CreateAssociativeDimensions</a>; for an associative one, give elements. Change the layered element options in Archicad, in the Dimension Settings of the selected dimensions.':
@@ -80,6 +98,14 @@
         'Impostare i contorni sinistro e destro o la linea di passo di una scala (un contorno personalizzato, o una linea di passo fuori dal centro della rampa)',
     'Archicad lays them out from the baseline and the flight width: change the baseline with <a href="../archicad-addon/#RecreateStairs">RecreateStairs</a> or the flight width with <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a>. The walking line stays in the middle of the flight. <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> reads them.':
         'Archicad li traccia dalla linea di base e dalla larghezza della rampa: cambiate la linea di base con <a href="../archicad-addon/#RecreateStairs">RecreateStairs</a> o la larghezza della rampa con <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a>. La linea di passo resta al centro della rampa. <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> li legge.',
+    'Show the stair numbering or the UP/DOWN text in the reflected ceiling plan display of a stair':
+        'Mostrare la numerazione o il testo SALE/SCENDE di una scala nella sua rappresentazione nella pianta del controsoffitto',
+    'Set them in the stair settings in Archicad. <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a> answers an error that names the setting Archicad kept and puts the stair back as it was, and <a href="../archicad-addon/#CreateStairs">CreateStairs</a> refuses such a new stair; the break line and the floor plan display are written.':
+        'Impostateli nelle impostazioni della scala in Archicad. <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a> risponde con un errore che nomina l’impostazione mantenuta da Archicad e riporta la scala com’era; la linea di interruzione e la rappresentazione in pianta vengono scritte. <a href="../archicad-addon/#CreateStairs">CreateStairs</a> rifiuta una nuova scala così.',
+    'Turn off the finishes of a stair (finishVisible false)':
+        'Disattivare le finiture di una scala (finishVisible false)',
+    'Hide the treads and risers of each part with visible false in treads and risers of <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a>; the stair keeps finishVisible true. <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a> with finishVisible false answers an error and puts the stair back as it was, and <a href="../archicad-addon/#CreateStairs">CreateStairs</a> refuses such a new stair.':
+        'Nascondete pedate e alzate di ogni parte con visible false in treads e risers di <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a>; la scala mantiene finishVisible true. <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a> con finishVisible false risponde con un errore e riporta la scala com’era. <a href="../archicad-addon/#CreateStairs">CreateStairs</a> rifiuta una nuova scala così.',
     'Set a label’s optimised position, “use text pen as uniform pen” of a symbol label, or a perpendicular text direction':
         'Impostare la posizione ottimizzata di un’etichetta, “use text pen as uniform pen” di un’etichetta simbolo, o una direzione del testo perpendicolare',
     'Set the text direction (parallel, horizontal, vertical or a custom angle) with textWay in <a href="../archicad-addon/#CreateLabels">CreateLabels</a> and <a href="../archicad-addon/#ModifyLabels">ModifyLabels</a>. When the symbol label’s library part has a parameter for the other two, set it with <a href="../archicad-addon/#SetGDLParametersOfElements">SetGDLParametersOfElements</a>; otherwise set them in the Label tool settings or a favorite, and create the labels with favoriteName.':
@@ -121,6 +147,10 @@
         'Creare, modificare o importare uno standard di quotatura (Options &gt; Project Preferences &gt; Dimensions)',
     'Read the dimension standards with <a href="../archicad-addon/#GetDimensionStandards">GetDimensionStandards</a> (from Archicad 27) and make them in Archicad by hand. A view takes an existing one by name with <a href="../archicad-addon/#SetViewSettings">SetViewSettings</a>.':
         'Leggete gli standard di quotatura con <a href="../archicad-addon/#GetDimensionStandards">GetDimensionStandards</a> (da Archicad 27) e createli a mano in Archicad. Una vista prende uno standard esistente per nome con <a href="../archicad-addon/#SetViewSettings">SetViewSettings</a>.',
+    'Change the name, ID or settings of one segment of an Interior Elevation of several segments':
+        'Modificare il nome, l’ID o le impostazioni di un solo segmento di un Prospetto Interno di più segmenti',
+    'Change the segment in Archicad\'s Interior Elevation Settings. <a href="../archicad-addon/#SetInteriorElevationsDetails">SetInteriorElevationsDetails</a> changes the segment of an Interior Elevation of one segment, and the settings of the Interior Elevation itself.':
+        'Modificate il segmento nelle Impostazioni Prospetto Interno di Archicad. <a href="../archicad-addon/#SetInteriorElevationsDetails">SetInteriorElevationsDetails</a> modifica il segmento di un Prospetto Interno di un solo segmento e le impostazioni del Prospetto Interno stesso.',
     'Make a 3D style the current one': 'Rendere corrente uno stile 3D',
     'Give a view the 3D style with <a href="../archicad-addon/#SetViewSettings">SetViewSettings</a> (<code>d3styleName</code>) and open that view with <a href="../archicad-addon/#ChangeWindow">ChangeWindow</a> (<code>navigatorItemId</code>, from Archicad 27).':
         'Date lo stile 3D a una vista con <a href="../archicad-addon/#SetViewSettings">SetViewSettings</a> (<code>d3styleName</code>) e aprite quella vista con <a href="../archicad-addon/#ChangeWindow">ChangeWindow</a> (<code>navigatorItemId</code>, da Archicad 27).',
@@ -190,6 +220,10 @@
     'Add elements to a revision Change, or remove them from it': 'Aggiungere elementi a un Change di revisione, o toglierli',
     'Add them in Archicad’s Change Manager; <a href="../archicad-addon/#GetRevisionChangesOfElements">GetRevisionChangesOfElements</a> reads which Changes an element belongs to.':
         'Aggiungeteli nel Change Manager di Archicad; <a href="../archicad-addon/#GetRevisionChangesOfElements">GetRevisionChangesOfElements</a> legge a quali Change appartiene un elemento.',
+    'Set the boundary pen of a Detail or Worksheet marker, or give it an Element ID':
+        'Impostare la penna del contorno di un marcatore di dettaglio o di foglio di lavoro, o dargli un ID elemento',
+    'Set the pen in Archicad’s Detail or Worksheet Settings. <a href="../archicad-addon/#ModifyDetailMarkers">ModifyDetailMarkers</a> sets the marker symbol’s pen (<code>markerPenIndex</code>) and the reference ID (<code>id</code>).':
+        'Impostate la penna nelle impostazioni di dettaglio o di foglio di lavoro di Archicad. <a href="../archicad-addon/#ModifyDetailMarkers">ModifyDetailMarkers</a> imposta la penna del simbolo del marcatore (<code>markerPenIndex</code>) e l’ID di riferimento (<code>id</code>).',
 
     // Library parts and GDL
     'Library parts and GDL': 'Oggetti di libreria e GDL',
@@ -207,6 +241,10 @@
     'Read the text of the Session Report window': 'Leggere il testo della finestra Session Report',
     'Open the window for the user with <a href="../archicad-addon/#ChangeWindow">ChangeWindow</a> and windowType \'Report\' (from Archicad 26).':
         'Aprite la finestra per l’utente con <a href="../archicad-addon/#ChangeWindow">ChangeWindow</a> e windowType \'Report\' (da Archicad 26).',
+    'Close a window or tab of Archicad, such as a layout, section or worksheet':
+        'Chiudere una finestra o una scheda di Archicad, come un layout, una sezione o un foglio di lavoro',
+    'Close it in Archicad. A script can switch to another window with <a href="../archicad-addon/#ChangeWindow">ChangeWindow</a>; <a href="../archicad-addon/#CloseWindows">CloseWindows</a> says the window cannot be closed.':
+        'Chiudetela in Archicad. Uno script può passare a un’altra finestra con <a href="../archicad-addon/#ChangeWindow">ChangeWindow</a>; <a href="../archicad-addon/#CloseWindows">CloseWindows</a> dice che la finestra non si può chiudere.',
     'Get the outcome of an Action Center check': 'Ottenere l’esito di un controllo dell’Action Center',
     'Run the check with <a href="../archicad-addon/#RunActionCenterChecks">RunActionCenterChecks</a>; Archicad shows the Action Center when it found an issue. For the hotlink check, read the state of each source with <a href="../archicad-addon/#GetHotlinkSourceStatus">GetHotlinkSourceStatus</a> (from Archicad 27).':
         'Eseguite il controllo con <a href="../archicad-addon/#RunActionCenterChecks">RunActionCenterChecks</a>; Archicad mostra l’Action Center quando ha trovato un problema. Per il controllo degli hotlink, leggete lo stato di ogni sorgente con <a href="../archicad-addon/#GetHotlinkSourceStatus">GetHotlinkSourceStatus</a> (da Archicad 27).',
@@ -254,5 +292,17 @@
     'Read the voltage drop of an electrical circuit in volts or percent':
         'Leggere la caduta di tensione di un circuito elettrico in volt o in percentuale',
     'Work it out yourself from the circuit\'s <code>demandLoad</code>, <code>voltage</code> and <code>estimatedCableLength</code> in <a href="../archicad-addon/#GetElectricalCircuits">GetElectricalCircuits</a> and the <code>crossSectionalArea</code> of its wiring type in <a href="../archicad-addon/#GetElectricalProjectSettings">GetElectricalProjectSettings</a>; for one phase about 2 × length × current (<code>demandLoad</code> / <code>voltage</code>) × 0.0175 / area volts for copper. The <code>voltageDrop</code> Archicad gives is not one.':
-        'Calcolala da te da <code>demandLoad</code>, <code>voltage</code> e <code>estimatedCableLength</code> del circuito in <a href="../archicad-addon/#GetElectricalCircuits">GetElectricalCircuits</a> e dalla <code>crossSectionalArea</code> del suo tipo di cablaggio in <a href="../archicad-addon/#GetElectricalProjectSettings">GetElectricalProjectSettings</a>; in monofase, circa 2 × lunghezza × corrente (<code>demandLoad</code> / <code>voltage</code>) × 0,0175 / sezione volt per il rame. Il <code>voltageDrop</code> che dà Archicad non lo è.'
+        'Calcolala da te da <code>demandLoad</code>, <code>voltage</code> e <code>estimatedCableLength</code> del circuito in <a href="../archicad-addon/#GetElectricalCircuits">GetElectricalCircuits</a> e dalla <code>crossSectionalArea</code> del suo tipo di cablaggio in <a href="../archicad-addon/#GetElectricalProjectSettings">GetElectricalProjectSettings</a>; in monofase, circa 2 × lunghezza × corrente (<code>demandLoad</code> / <code>voltage</code>) × 0,0175 / sezione volt per il rame. Il <code>voltageDrop</code> che dà Archicad non lo è.',
+    'Turn a straight or trapezoid wall into a polygonal one, or back':
+        'Trasformare un muro dritto o trapezoidale in uno poligonale, o viceversa',
+    'Create the new wall with <a href="../archicad-addon/#CreateWalls">CreateWalls</a> (<code>geometryType</code> <code>Polygonal</code> and <code>polygonOutline</code>) and delete the old one with <a href="../archicad-addon/#DeleteElements">DeleteElements</a>. <a href="../archicad-addon/#ModifyWalls">ModifyWalls</a> changes the outline of a wall that is already polygonal.':
+        'Create il nuovo muro con <a href="../archicad-addon/#CreateWalls">CreateWalls</a> (<code>geometryType</code> <code>Polygonal</code> e <code>polygonOutline</code>) ed eliminate quello vecchio con <a href="../archicad-addon/#DeleteElements">DeleteElements</a>. <a href="../archicad-addon/#ModifyWalls">ModifyWalls</a> cambia il contorno di un muro che è già poligonale.',
+    'Give a curtain wall panel class whose panels are library part objects an outer, inner or edge surface':
+        'Dare a una classe di pannelli di facciata continua i cui pannelli sono oggetti di libreria una superficie esterna, interna o di bordo',
+    'Set the surfaces in the curtain wall panel settings in Archicad. <a href="../archicad-addon/#ModifyCurtainWallClasses">ModifyCurtainWallClasses</a> answers an error that names the surface Archicad did not keep and puts the curtain wall back as it was; <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> tells such a class by its <code>hasLibraryPart</code>.':
+        'Impostate le superfici nelle impostazioni dei pannelli della facciata continua in Archicad. <a href="../archicad-addon/#ModifyCurtainWallClasses">ModifyCurtainWallClasses</a> risponde con un errore che nomina la superficie che Archicad non ha mantenuto e rimette la facciata continua com\'era; <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> riconosce una tale classe dal suo <code>hasLibraryPart</code>.',
+    'Change the pen, font, size, text size or visibility of an Interior Elevation\'s common marker':
+        'Cambiare la penna, il font, la dimensione, la dimensione del testo o la visibilità del marcatore comune di un alzato interno',
+    'Set them in Archicad\'s Interior Elevation Settings. <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> reads them; <a href="../archicad-addon/#SetInteriorElevationsDetails">SetInteriorElevationsDetails</a> refuses a change of them and puts the Interior Elevation back as it was.':
+        'Impostali nelle impostazioni dell\'alzato interno in Archicad. <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> li legge; <a href="../archicad-addon/#SetInteriorElevationsDetails">SetInteriorElevationsDetails</a> ne rifiuta la modifica e rimette l\'alzato interno com\'era.',
 });

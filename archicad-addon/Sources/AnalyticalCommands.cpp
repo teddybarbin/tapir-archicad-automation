@@ -238,10 +238,10 @@ GS::ObjectState CreateAnalyticalVisibilitySettingsObjectState (const API_AM_Visi
     for (const VisibilityFlag& flag : AnalyticalVisibilityFlags) {
         settingsOS.Add (flag.name, settings.*(flag.field));
     }
+    // Archicad can hold a load visibility mode the API has no name for (#3843): answer it as Unknown
+    // rather than leaving the field out.
     const char* loadVisibilityMode = EnumToString (AnalyticalLoadVisibilityModeNames, settings.loadVisibilityMode);
-    if (loadVisibilityMode != nullptr) {
-        settingsOS.Add ("loadVisibilityMode", GS::UniString (loadVisibilityMode));
-    }
+    settingsOS.Add ("loadVisibilityMode", GS::UniString (loadVisibilityMode != nullptr ? loadVisibilityMode : "Unknown"));
     return settingsOS;
 }
 #endif
@@ -1209,6 +1209,10 @@ GS::ObjectState CreateAnalyticalElement (const API_Guid& classID, const char* ty
     if (err != NoError) {
         return CreateErrorResponse (err, GS::UniString::Printf ("Failed to get the defaults of the %s.", typeName));
     }
+    const GS::Optional<GS::ObjectState> missingLayer = GetMissingDefaultLayerError (element.header, nullptr, false);
+    if (missingLayer.HasValue ()) {
+        return missingLayer.Get ();
+    }
     err = setElement (element);
     if (err != NoError) {
         return CreateErrorResponse (err, GS::UniString::Printf ("Failed to fill the %s element.", typeName));
@@ -1764,6 +1768,10 @@ GS::ObjectState CreateAnalyticalLoadElement (const API_Guid& classID, const char
     if (err != NoError) {
         return CreateErrorResponse (err, GS::UniString::Printf ("Failed to get the defaults of the %s.", typeName));
     }
+    const GS::Optional<GS::ObjectState> missingLayer = GetMissingDefaultLayerError (element.header, nullptr, false);
+    if (missingLayer.HasValue ()) {
+        return missingLayer.Get ();
+    }
     err = setElement (element);
     if (err != NoError) {
         return CreateErrorResponse (err, GS::UniString::Printf ("Failed to fill the %s element.", typeName));
@@ -1817,11 +1825,25 @@ GS::ObjectState CreateAnalyticalLoad (const GS::ObjectState& itemOS, const Analy
             false, [] (API_ElementMemo&) -> GSErrCode { return NoError; });
     }
 
-    const GS::ObjectState* customDataOS = nullptr;
-    GS::Optional<GS::ObjectState> error = GetObjectField (itemOS, "An edge or a surface load", "customData", customDataOS);
-    if (error.HasValue ()) {
-        return *error;
-    }
+    // Tapir writes the custom data (the curve of an edge load, the contour of a surface load) only for
+    // a load on a custom part (CustomEdge, CustomSurface); a load on any other part is created without a
+    // memo (see CreateAnalyticalLoadElement, #3650) and follows the member's own edge or surface. So
+    // customData is required for a custom part and refused for any other one, instead of being dropped (#3651).
+    const GS::ObjectState* customDataOS = itemOS.Get ("customData");
+    // An empty list (as GetAnalyticalLoads returns it for a load on another part) loses nothing.
+    const auto checkCustomData = [&] (bool isCustomPart, const char* customPart, const char* loadName, const char* listName) -> GS::Optional<GS::ObjectState> {
+        if (isCustomPart && customDataOS == nullptr) {
+            return CreateErrorResponse (APIERR_BADPARS, GS::UniString::Printf ("A %s on a %s part needs customData.", loadName, customPart));
+        }
+        GS::Array<GS::ObjectState> curves;
+        if (!isCustomPart && customDataOS != nullptr && (!customDataOS->Get (listName, curves) || !curves.IsEmpty ())) {
+            return CreateErrorResponse (APIERR_BADPARS, GS::UniString::Printf (
+                "customData is not stored for this %s: Tapir writes it only for a load on a %s part, and creates a load on any other part without it, as the DevKit's example does (#3650); such a load follows the member's own geometry. Leave customData out.",
+                loadName, customPart));
+        }
+        return GS::NoValue;
+    };
+    GS::Optional<GS::ObjectState> error;
 
     if (edgeLoadOS != nullptr) {
         API_AnalyticalEdgeLoadType edgeLoad {};
@@ -1829,17 +1851,23 @@ GS::ObjectState CreateAnalyticalLoad (const GS::ObjectState& itemOS, const Analy
         if (!error.HasValue ()) {
             error = CheckLoadedMember (members, edgeLoad.loadedMemberPartRef);
         }
+        const bool isCustomEdge = edgeLoad.loadedMemberPartRef.partRefType == API_AMPartRef_CustomEdge;
+        if (!error.HasValue ()) {
+            error = checkCustomData (isCustomEdge, "CustomEdge", "edge load", "curve");
+        }
         if (error.HasValue ()) {
             return *error;
         }
         API_EdgeLoadCustomData customData;
-        error = GetLoadCurvesFromObjectState (*customDataOS, "curve", customData.curve);
-        if (error.HasValue ()) {
-            return *error;
+        if (isCustomEdge) {
+            error = GetLoadCurvesFromObjectState (*customDataOS, "curve", customData.curve);
+            if (error.HasValue ()) {
+                return *error;
+            }
         }
         return CreateAnalyticalLoadElement (API_AnalyticalEdgeLoadID, "analytical edge load",
             [&] (API_Element& element) { return TAPIR_SetElementFromEdgeLoad (edgeLoad, element); },
-            edgeLoad.loadedMemberPartRef.partRefType == API_AMPartRef_CustomEdge,
+            isCustomEdge,
             [&] (API_ElementMemo& memo) { return TAPIR_SetMemoFromEdgeLoadCustomData (customData, memo); });
     }
 
@@ -1848,17 +1876,23 @@ GS::ObjectState CreateAnalyticalLoad (const GS::ObjectState& itemOS, const Analy
     if (!error.HasValue ()) {
         error = CheckLoadedMember (members, surfaceLoad.loadedMemberPartRef);
     }
+    const bool isCustomSurface = surfaceLoad.loadedMemberPartRef.partRefType == API_AMPartRef_CustomSurface;
+    if (!error.HasValue ()) {
+        error = checkCustomData (isCustomSurface, "CustomSurface", "surface load", "contour");
+    }
     if (error.HasValue ()) {
         return *error;
     }
     API_SurfaceLoadCustomData customData;
-    error = GetLoadCurvesFromObjectState (*customDataOS, "contour", customData.contour);
-    if (error.HasValue ()) {
-        return *error;
+    if (isCustomSurface) {
+        error = GetLoadCurvesFromObjectState (*customDataOS, "contour", customData.contour);
+        if (error.HasValue ()) {
+            return *error;
+        }
     }
     return CreateAnalyticalLoadElement (API_AnalyticalSurfaceLoadID, "analytical surface load",
         [&] (API_Element& element) { return TAPIR_SetElementFromSurfaceLoad (surfaceLoad, element); },
-        surfaceLoad.loadedMemberPartRef.partRefType == API_AMPartRef_CustomSurface,
+        isCustomSurface,
         [&] (API_ElementMemo& memo) { return TAPIR_SetMemoFromSurfaceLoadCustomData (customData, memo); });
 }
 
@@ -2735,6 +2769,9 @@ GS::ObjectState SetAnalyticalVisibilitySettingsCommand::Execute (const GS::Objec
         settingsOS->Get (flag.name, settings.*(flag.field));
     }
     GS::UniString loadVisibilityMode;
+    if (settingsOS->Get ("loadVisibilityMode", loadVisibilityMode) && loadVisibilityMode == "Unknown") {
+        return CreateFailedExecutionResult (APIERR_BADPARS, "loadVisibilityMode Unknown cannot be set: give FilterByActive, HideAll or ShowAll.");
+    }
     if (settingsOS->Get ("loadVisibilityMode", loadVisibilityMode) && !EnumFromString (AnalyticalLoadVisibilityModeNames, loadVisibilityMode, settings.loadVisibilityMode)) {
         return CreateFailedExecutionResult (APIERR_BADPARS, GS::UniString::Printf ("Unknown loadVisibilityMode '%T'.", loadVisibilityMode.ToPrintf ()));
     }
@@ -2762,9 +2799,15 @@ GS::ObjectState SetAnalyticalVisibilitySettingsCommand::Execute (const GS::Objec
             notKept += GS::UniString (" ") + flag.name + (kept.*(flag.field) ? " is true." : " is false.");
         }
     }
+    // A given load mode that reads back as anything else, also a value the API has no name for (#3843),
+    // was not kept. The raw value is named so what Archicad holds can be told apart.
     if (settingsOS->Contains ("loadVisibilityMode") && kept.loadVisibilityMode != settings.loadVisibilityMode) {
         const char* keptName = EnumToString (AnalyticalLoadVisibilityModeNames, kept.loadVisibilityMode);
-        notKept += GS::UniString (" loadVisibilityMode is ") + (keptName != nullptr ? keptName : "unknown") + ".";
+        if (keptName != nullptr) {
+            notKept += GS::UniString (" loadVisibilityMode is ") + keptName + ".";
+        } else {
+            notKept += GS::UniString::Printf (" loadVisibilityMode is Unknown (value %d, which the Archicad API has no name for).", static_cast<int> (kept.loadVisibilityMode));
+        }
     }
     if (!notKept.IsEmpty ()) {
         return CreateFailedExecutionResult (APIERR_GENERAL, "Archicad did not keep every given visibility setting:" + notKept);
@@ -3171,6 +3214,10 @@ GS::Optional<GS::ObjectState> GetAnalyticalLoadGroupFromObjectState (const GS::O
     if (!loadGroupOS.Get ("name", loadGroup.name)) {
         return CreateErrorResponse (APIERR_BADPARS, "name is missing.");
     }
+    // Archicad creates a load group with an empty name and answers NoError (#3662).
+    if (loadGroup.name.IsEmpty ()) {
+        return CreateErrorResponse (APIERR_BADPARS, "name is empty.");
+    }
     GS::Optional<GS::ObjectState> error = GetRequiredEnumField (loadGroupOS, "groupType", AnalyticalLoadGroupTypeNames, loadGroup.groupType);
     if (error.HasValue ()) {
         return error;
@@ -3294,6 +3341,10 @@ GS::Optional<GS::ObjectState> GetAnalyticalLoadCombinationFromObjectState (const
         }
         loadCombination.nationalStandard = nationalStandard;
     }
+    // The DevKit's StructuralAnalyticalModel_Test sets a national standard only for the ANS category and a type
+    // only for categories other than ANS and ALS; Archicad 29 dropped the others without an error (#3458). They are
+    // not refused here: CreateAnalyticalLoadCombinations reads the combination back and refuses what Archicad did
+    // not keep (GetAnalyticalLoadCombinationFieldsNotKept), in every version.
     if (loadCombinationOS.Contains ("type")) {
 #ifdef ServerMainVers_2700
         API_LoadCombinationType type = API_LoadCombinationType::API_LoadCombinationType_Linear;
@@ -3314,9 +3365,35 @@ GS::Optional<GS::ObjectState> GetAnalyticalLoadCombinationFromObjectState (const
         if (error.HasValue ()) {
             return error;
         }
+        // Archicad creates a combination whose load factor names a load case that does not exist and answers NoError (#3662).
+        API_AnalyticalLoadCase loadCase = {};
+        if (TAPIR_GetAnalyticalLoadCase (loadFactor.loadCaseGuid, loadCase) != NoError || loadCase.loadCaseGuid != loadFactor.loadCaseGuid) {
+            return CreateErrorResponse (APIERR_BADPARS, "The load case " + APIGuidToString (loadFactor.loadCaseGuid) + " does not exist.");
+        }
         loadCombination.loadFactors.Push (loadFactor);
     }
     return GS::NoValue;
+}
+
+// Reads a new load combination back and names the optional fields it was created with that Archicad did not keep
+// (Archicad 29 dropped them without an error where the category does not allow them, #3458). Empty when it kept them
+// or cannot be read back.
+GS::UniString GetAnalyticalLoadCombinationFieldsNotKept (const API_Guid& guid, const API_AnalyticalLoadCombination& sent)
+{
+    API_AnalyticalLoadCombination readBack = {};
+    if (TAPIR_GetAnalyticalLoadCombination (guid, readBack) != NoError) {
+        return GS::UniString ();
+    }
+    GS::UniString notKept;
+    if (sent.nationalStandard.HasValue () && (!readBack.nationalStandard.HasValue () || readBack.nationalStandard.Get () != sent.nationalStandard.Get ())) {
+        notKept = "nationalStandard";
+    }
+#ifdef ServerMainVers_2700
+    if (sent.type.HasValue () && (!readBack.type.HasValue () || readBack.type.Get () != sent.type.Get ())) {
+        notKept += notKept.IsEmpty () ? "type" : " and type";
+    }
+#endif
+    return notKept;
 }
 
 // Deletes the objects of the given ids in one undo step, with one execution result per id.
@@ -3852,9 +3929,22 @@ GS::ObjectState CreateAnalyticalLoadCombinationsCommand::Execute (const GS::Obje
                 loadCombinationIds (*error);
                 continue;
             }
+            const API_AnalyticalLoadCombination requested = loadCombination;
             const GSErrCode err = TAPIR_CreateAnalyticalLoadCombination (loadCombination);
             if (err != NoError) {
                 loadCombinationIds (CreateErrorResponse (err, "Failed to create the analytical load combination."));
+                continue;
+            }
+            const GS::UniString notKept = GetAnalyticalLoadCombinationFieldsNotKept (loadCombination.guid, requested);
+            if (!notKept.IsEmpty ()) {
+                const GS::UniString message = GS::UniString ("Archicad did not keep ") + notKept + " of the load combination";
+                if (TAPIR_DeleteAnalyticalLoadCombination (loadCombination.guid) != NoError) {
+                    loadCombinationIds (CreateErrorResponse (APIERR_BADPARS,
+                        message + ", and it could not be deleted again: the load combination " + APIGuidToString (loadCombination.guid) + " stays in the project without it."));
+                    continue;
+                }
+                loadCombinationIds (CreateErrorResponse (APIERR_BADPARS,
+                    message + ", so it was not created. Leave it out to create the load combination without it."));
                 continue;
             }
             loadCombinationIds (GS::ObjectState ("loadCombinationId", CreateGuidObjectState (loadCombination.guid)));
@@ -4445,7 +4535,7 @@ GS::Optional<GS::UniString> SetAnalyticalReleasesCommand::GetInputParametersSche
         "properties": {
             "releases": {
                 "type": "array",
-                "description": "The element and its new release, as GetAnalyticalReleases returns it. The release replaces the element's release as a whole.",
+                "description": "The element and its new release, as GetAnalyticalReleases returns it. The release replaces the element's release as a whole. The release of a beam or column has one release description for each end (partRefType BegVertex and EndVertex); a release without them is refused. Rigid at every component is no hinge.",
                 "items": {
                     "$ref": "#/ElementAnalyticalRelease"
                 }
@@ -4505,7 +4595,15 @@ GS::ObjectState SetAnalyticalReleasesCommand::Execute (const GS::ObjectState& pa
 
             const GSErrCode err = TAPIR_SetAnalyticalRelease (elemGuid, release);
             if (err != NoError) {
-                executionResults (CreateFailedExecutionResult (err, "Failed to set the release of the element."));
+                bool hasBegVertex = false;
+                bool hasEndVertex = false;
+                for (const API_AnalyticalReleaseDescription& description : release.releaseDescriptions) {
+                    hasBegVertex |= description.amPartRef.partRefType == API_AMPartRef_BegVertex;
+                    hasEndVertex |= description.amPartRef.partRefType == API_AMPartRef_EndVertex;
+                }
+                executionResults (CreateFailedExecutionResult (err, hasBegVertex && hasEndVertex ?
+                    "Archicad refused the release of the element." :
+                    "Archicad refused the release of the element. The release of a beam or column describes both of its ends: one release description with partRefType BegVertex and one with EndVertex."));
                 continue;
             }
             executionResults (CreateSuccessfulExecutionResult ());
@@ -5551,7 +5649,7 @@ GS::Optional<GS::UniString> CreateAnalyticalLoadsCommand::GetInputParametersSche
         "properties": {
             "loads": {
                 "type": "array",
-                "description": "The loads to create, as GetAnalyticalLoads returns them without their geometry. Each is created from the defaults of its tool. An edge load needs the curve and a surface load the contour it is applied on, in customData; it is stored with the load only on a CustomEdge or CustomSurface part, as a load on any other part follows the member's own edge or surface.",
+                "description": "The loads to create, as GetAnalyticalLoads returns them without their geometry. Each is created from the defaults of its tool. An edge load on a CustomEdge part needs the curve and a surface load on a CustomSurface part the contour it is applied on, in customData. A load on any other part follows the member's own edge or surface and is created without custom data (#3650), so a curve or contour given for it is refused (an error item).",
                 "items": {
                     "type": "object",
                     "oneOf": [
@@ -5579,8 +5677,7 @@ GS::Optional<GS::UniString> CreateAnalyticalLoadsCommand::GetInputParametersSche
                             },
                             "additionalProperties": false,
                             "required": [
-                                "edgeLoad",
-                                "customData"
+                                "edgeLoad"
                             ]
                         },
                         {
@@ -5595,8 +5692,7 @@ GS::Optional<GS::UniString> CreateAnalyticalLoadsCommand::GetInputParametersSche
                             },
                             "additionalProperties": false,
                             "required": [
-                                "surfaceLoad",
-                                "customData"
+                                "surfaceLoad"
                             ]
                         }
                     ]

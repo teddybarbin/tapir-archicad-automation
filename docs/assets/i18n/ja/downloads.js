@@ -35,12 +35,26 @@
         "Tapir <span data-live-value=\"release\"></span>、Archicad <span data-live-value=\"archicad-range\"></span> 用、Windows と macOS に対応。",
     "Prefer one Add-On file per Archicad version? Every <a href=\"https://github.com/ENZYME-APD/tapir-archicad-automation/releases/latest\">release</a> has them, and <a href=\"../start/#install\">Get started</a> shows how to add one by hand.":
         "Archicad のバージョンごとの Add-On ファイルが良い場合は、各<a href=\"https://github.com/ENZYME-APD/tapir-archicad-automation/releases/latest\">リリース</a>に含まれています。手動で追加する方法は<a href=\"../start/#install\">はじめに</a>にあります。",
+    "Show how to install it for a whole office":
+        "事務所全体にインストールする方法を表示",
+    "The installer also runs without its window, from a script or a deployment tool such as Intune or Jamf. Close Archicad, name only the Archicad versions your office uses, and run it as administrator:":
+        "インストーラーはウィンドウなしでも、スクリプトや Intune、Jamf などの配布ツールから実行できます。Archicad を閉じ、事務所で使う Archicad のバージョンだけを指定して、管理者として実行します：",
+    "Run as administrator in a command prompt":
+        "コマンド プロンプトで管理者として実行",
+    "Run in Terminal after unzipping the installer":
+        "インストーラーを解凍してからターミナルで実行",
+    "Installers of releases after 2.2.0 download nothing for an Archicad whose Tapir is up to date; earlier ones download the Add-On every time they run. Fetching the installer counts too, so run it only for a new release: once a day, ask <code>api.github.com/repos/ENZYME-APD/tapir-archicad-automation/releases/latest</code> for its <code>tag_name</code> and compare it with the version you installed. Never fetch the files on a timer to see whether they changed: every fetch counts as a download.":
+        "2.2.0 より後のリリースのインストーラーは、Tapir が最新の Archicad については何もダウンロードしません。それ以前のインストーラーは、実行するたびに Add-On をダウンロードします。インストーラーの取得も数えられるため、新しいリリースのときだけ実行してください。1 日 1 回 <code>api.github.com/repos/ENZYME-APD/tapir-archicad-automation/releases/latest</code> に <code>tag_name</code> を問い合わせ、インストール済みのバージョンと比べます。変わったかどうかを確かめるためにファイルを定期的にダウンロードしないでください。取得のたびにダウンロードとして数えられます。",
+    "Every option, and how to let your deployment decide when users update, is in the <a href=\"https://github.com/ENZYME-APD/tapir-archicad-automation#installing-for-a-whole-office\">README</a>.":
+        "すべてのオプションと、ユーザーがいつ更新するかを配布側で決める方法は <a href=\"https://github.com/ENZYME-APD/tapir-archicad-automation#installing-for-a-whole-office\">README</a> にあります。",
     "Downloads in numbers":
         "ダウンロードの数字",
     "How often it is <em>downloaded.</em>":
         "何回<em>ダウンロードされたか。</em>",
     "Every file of every release since 2022, as GitHub counts them. A download is not a person: the Add-On's update downloads each new release again, and GitHub counts how often a file was fetched, never by whom.":
         "2022 年以降のすべてのリリースのすべてのファイルを、GitHub が数えたとおりに。1 回のダウンロードは 1 人ではありません：Add-On のアップデートは新しいリリースのたびに再びダウンロードし、GitHub はファイルが取得された回数だけを数え、誰が取得したかは記録しません。",
+    "<strong class=\"callout-label\"><span aria-hidden=\"true\">⚠</span> Since 7 December 2026</strong> Many Mac Add-On files are fetched automatically, around the clock and with hardly any installer downloads, most likely by an office's own script that installs Tapir again and again. From that release on, this page counts a release's Mac Add-On files at most about 2.4 times as often as its Mac installer, as the four releases before it were downloaded, and leaves out the rest; the release page on GitHub still counts every download. If it is your script, see <a href=\"#office\">how to install it for a whole office</a>.":
+        "<strong class=\"callout-label\"><span aria-hidden=\"true\">⚠</span> 2026年12月7日から</strong> Mac 用の Add-On ファイルの多くが、昼夜を問わず、インストーラーのダウンロードをほとんど伴わずに自動で取得されています。おそらく、Tapir を何度もインストールし直す事務所独自のスクリプトによるものです。このリリース以降、このページではリリースごとの Mac 用 Add-On ファイルを、その前の 4 つのリリースと同じく Mac 用インストーラーの約 2.4 倍までとして数え、残りは除いています。GitHub のリリースページでは、今もすべてのダウンロードが数えられています。あなたのスクリプトなら、<a href=\"#office\">事務所全体にインストールする方法</a>をご覧ください。",
     "On Windows, the rest on a Mac":
         "Windows、残りは Mac",
     "<i class=\"swatch win\"></i>Windows":
@@ -142,5 +156,7 @@
     "The download counts could not be read. Reload the page in a minute.":
         "ダウンロード数を読み込めませんでした。1 分後にページを再読み込みしてください。",
     "Live from GitHub, read at {time}":
-        "GitHub からリアルタイムで取得、{time} に読み込み"
+        "GitHub からリアルタイムで取得、{time} に読み込み",
+    "Without {count} Mac Add-On downloads fetched automatically (see below)":
+        "自動で取得された Mac 用 Add-On のダウンロード {count} 件を除く（下記参照）"
 });

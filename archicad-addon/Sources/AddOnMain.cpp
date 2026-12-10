@@ -25,6 +25,7 @@
 #include "ShareDialog.hpp"
 
 #include "ApplicationCommands.hpp"
+#include "AppCommandCommands.hpp"
 #include "BatchCommands.hpp"
 #include "ScriptUICommands.hpp"
 #include "DialogCommands.hpp"
@@ -366,13 +367,21 @@ GSErrCode Initialize (void)
             applicationCommands, "1.3.1",
             "Changes the current (active) window to the given window. A databaseId on its own is enough; the window type is taken from the database. The databaseId of a worksheet or detail whose window was never opened opens its Project Map item instead (from Archicad 27). With windowType 'FloorPlan' and a storyIndex it also activates that story on the floor plan. windowType 'Report' on its own opens the Session Report window (from Archicad 26); its text cannot be read through the Archicad API."
         );
+        err |= RegisterCommand<GetAppCommandsCommand> (
+            applicationCommands, "2.2.1",
+            "Lists Archicad's menu commands (its command table, the commands of add-ons included) with their id, menu text, category, whether they are enabled or ticked now and whether they open a dialog, optionally only those whose text contains a given text. ExecuteAppCommand runs one by its id."
+        );
+        err |= RegisterCommand<ExecuteAppCommandCommand> (
+            applicationCommands, "2.2.1",
+            "Runs one of Archicad's menu commands by the id GetAppCommands returns, as a click on its menu item would, e.g. Undo, Redo or Window > Close Tab (the current tab). Archicad runs it after answering, so the next call sees its result. Given the menu text GetAppCommands returned (e.g. 'Undo Create Morph'), it runs the command only while the text is still the same, so an Undo can't take back another script's step. A command that is not enabled now, or whose menu text ends with an ellipsis because it opens a dialog, is refused, and so are File > New & Reset All, Save, Quit and Close Project, which can ask whether to save, Close Tab while the Floor Plan is current (its tab is the project window) and any command while a dialog is open: a modal dialog would stop Archicad answering any call until someone closes it."
+        );
         err |= RegisterCommand<GetContainingDatabasesCommand> (
             applicationCommands, "1.7.3",
             "Returns the database (window type, database id and name) that contains each of the given elements, from any database, not only the current one. Pass the windowType and databaseId to ChangeWindow to open it, for example to find an element placed on a layout."
         );
         err |= RegisterCommand<CloseWindowsCommand> (
             applicationCommands, "1.8.0",
-            "Closes the windows of the given databases (for example layouts, sections or details opened earlier with ChangeWindow), with one execution result per window; a window Archicad cannot close gets a failed result. Requires Archicad 27 or later."
+            "Closes the windows of the given databases, with one execution result per window. The Archicad API only closes the text and drawing windows an add-on opened itself, so the floor plan, 3D, section, elevation, detail, worksheet, layout and other Archicad windows (also those opened with ChangeWindow) get a failed result that says so; close those in Archicad. Requires Archicad 27 or later."
         );
         err |= RegisterCommand<RebuildCurrentDatabaseCommand> (
             applicationCommands, "1.8.0",
@@ -440,7 +449,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<ExecuteCommandsCommand> (
             applicationCommands, "2.2.0",
-            "Runs several Tapir commands, in order, as one undo step: one Undo in Archicad takes them all back. When one of them fails (an error, an item that was not created, or an execution result with success false), the batch stops and Archicad rolls back everything it did, so a failure never leaves a half-done result; the tool defaults a command changed (for a favoriteName) are put back too. Every command's parameters are checked against its own input schema before anything runs. With dryRun the batch runs and answers as a real run does and is then rolled back the same way, so a script or an AI assistant can show what it would change before it changes anything. Only the element create, modify, move and delete commands, the layer commands and the property and classification commands listed in its schema can run in a batch for now, without a databaseId. Rollback was tested in Archicad 27 and 29 for elements, layers, property groups and values, classifications and navigator items; the classification, property and category defaults a favorite sets are not put back, as when the command runs on its own. Element change notifications may also report elements a rolled-back batch created."
+            "Runs several Tapir commands, in order, as one undo step: one Undo in Archicad takes them all back. When one of them fails (an error, an item that was not created, or an execution result with success false), the batch stops and Archicad rolls back everything it did, so a failure never leaves a half-done result; the tool defaults a command changed (for a favoriteName) are put back too. Every command's parameters are checked against its own input schema before anything runs, except a command that uses resultOf: its parameters are checked when it runs, once the values it refers to are filled in, and a failure then rolls the batch back. With dryRun the batch runs and answers as a real run does and is then rolled back the same way, so a script or an AI assistant can show what it would change before it changes anything. A command's parameters can use a value from the answer of an earlier command of the same batch with resultOf, e.g. a door in the wall the first command created. Only the element create, modify, move and delete commands, the layer commands and the property and classification commands listed in its schema can run in a batch for now, without a databaseId; CreateDoors and CreateWindows only while the floor plan is the current database. Rollback was tested in Archicad 27 and 29 for elements, layers, property groups and values, classifications and navigator items; the classification, property and category defaults a favorite sets are not put back, as when the command runs on its own. Element change notifications may also report elements a rolled-back batch created."
         );
 
         AddCommandGroup (applicationCommands);
@@ -576,7 +585,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<DeleteHotlinkNodesCommand> (
             projectCommands, "1.8.0",
-            "Deletes hotlink nodes together with their placed instances, as the Hotlink Manager's Delete does. Archicad keeps the node afterwards with no placed instance (GetHotlinks lists it); a node that had no placed instance to delete is reported as an error."
+            "Deletes the placed instances of hotlink nodes with their elements, as the Hotlink Manager's Delete does. Archicad keeps the node itself afterwards with no placed instance (GetHotlinks lists it), so each item is an error that says so; a node that had no placed instance to delete is reported as an error too."
         );
         err |= RegisterCommand<MergeFileCommand> (
             projectCommands, "2.0.1",
@@ -763,7 +772,7 @@ GSErrCode Initialize (void)
         CommandGroup elementCommands ("Element Commands");
         err |= RegisterCommand<GetSelectedElementsCommand> (
             elementCommands, "0.1.0",
-            "Gets the list of the currently selected elements."
+            "Gets the list of the currently selected elements, of every type, MEP elements among them: the built-in API.GetSelectedElements leaves MEP elements out (an empty list while only an MEP route is selected)."
         );
         err |= RegisterCommand<GetElementsByTypeCommand> (
             elementCommands, "1.0.7",
@@ -771,7 +780,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<GetAllElementsCommand> (
             elementCommands, "1.0.7",
-            "Returns the identifier of all elements on the plan. Use the optional filter parameter for filtering. Objects that belong to another element (zone stamps, the parts of stairs and railings) are left out unless the IncludeSubElemObjects filter is given. Without databases it lists the current database: in a section or elevation window the model elements that the window shows (and its own 2D elements); pass the floor plan's database (GetDatabases) to list every model element."
+            "Returns the identifier of all elements on the plan. Use the optional filter parameter for filtering. Objects that belong to another element (zone stamps, the parts of stairs and railings) are left out unless the IncludeSubElemObjects filter is given. Without databases it lists the current database: in a section or elevation window the model elements that the window shows (and its own 2D elements); pass the floor plan's database (GetDatabases) to list every model element. MEP elements are listed too, which the built-in API.GetAllElements leaves out."
         );
         err |= RegisterCommand<GetModelSummaryCommand> (
             elementCommands, "2.2.0",
@@ -783,7 +792,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<GetElementTableCommand> (
             elementCommands, "2.2.0",
-            "Returns chosen columns of elements as a compact table: a header, then one row of strings per element (its guid, then each column: Element ID, type, layer, story, renovation status or any property). It reads the given elements, or the elements GetAllElements lists with the same filters, narrowed by type, story, layer and property value like GetElementsByCriteria, a page at a time (offset, limit, nextOffset), so a schedule, an export or an AI assistant gets many elements' data without the per-element objects of GetPropertyValuesOfElements."
+            "Returns chosen columns of elements as a compact table: a header, then one row of strings per element (its guid, then each column: Element ID, type, layer, story, renovation status or any property). It reads the given elements, or the elements GetAllElements lists with the same filters, narrowed by type, story, layer and property value like GetElementsByCriteria, a page at a time (offset, limit, nextOffset), so a schedule, an export or an AI assistant gets many elements' data without the per-element objects of GetPropertyValuesOfElements. Without elements every page lists the whole database again, which takes about as long as GetAllElements whatever the offset and limit; for a large project it is much faster to call GetAllElements (with the same filters) once and then GetElementTable with elements, a chunk of about 2000 at a time."
         );
         err |= RegisterCommand<CaptureElementStateCommand> (
             elementCommands, "1.8.0",
@@ -999,7 +1008,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<GetDrawingPrimitivesOfElementsCommand> (
             elementCommands, "1.8.0",
-            "Returns the 2D drawing primitives (points, lines, arcs, texts, polylines, triangles, polygons, pictures) Archicad draws each given floor plan element from, in drawing order, as ACAPI_DrawingPrimitive_ShapePrimsExt decomposes it on every story and unclipped. Control items (type Ctrl_*) mark the beginning and the end of sub-parts such as hatches and texts. Texts are returned with their content, the text as Archicad displays it (for example the lines of a zone stamp with their values filled in), which each element's texts list also collects in drawing order; polylines are returned without their vertices. A Ctrl_ElementRef item names the element it refers to: the drawing of a Wall ends with one for each Window and Door in it, while Windows and Doors give no primitives of their own. The floor plan must be the current database. The output is aligned with the input array of elements."
+            "Returns the 2D drawing primitives (points, lines, arcs, texts, polylines, triangles, polygons, pictures) Archicad draws each given floor plan element from, in drawing order, as ACAPI_DrawingPrimitive_ShapePrimsExt decomposes it on every story and unclipped. Control items (type Ctrl_*) mark the beginning and the end of sub-parts such as hatches and texts. Texts are returned with their content, the text as Archicad displays it (for example the lines of a zone stamp with their values filled in), which each element's texts list also collects in drawing order. When Archicad draws a zone without its stamp (Archicad 29 and 30 do), the zone's texts list still has the texts of its stamp, drawn from the stamp's library part, but its primitives are not in the list; polylines are returned without their vertices. A Ctrl_ElementRef item names the element it refers to: the drawing of a Wall ends with one for each Window and Door in it, while Windows and Doors give no primitives of their own. The floor plan must be the current database. The output is aligned with the input array of elements."
         );
         err |= RegisterCommand<GetStoryControlPrimitivesCommand> (
             elementCommands, "1.8.0",
@@ -1067,7 +1076,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<GetCollisionsCommand> (
             elementCommands, "1.2.2",
-            "Detect collisions between the given two groups of elements."
+            "Detect collisions between the given two groups of elements. The answer is the same from any window: it is computed in the floor plan under the first renovation filter of the project that shows every given element (with wall joins and priority-based cuts, which Archicad leaves out on a Layout and under a filter that hides one of the elements), and every window keeps its renovation filter; it fails when no filter of the project shows every element. With a Layout, Worksheet or Detail in front, or a section, elevation or 3D document that is not Auto-rebuild Model, the plan's filter can't be changed (Archicad opens a modal warning), so the answer is the plan's under its own filter, and the command fails when that filter hides one of the elements."
         );
         err |= RegisterCommand<HighlightElementsCommand> (
             elementCommands, "1.0.3",
@@ -1119,7 +1128,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<DeleteElementsCommand> (
             elementCommands, "1.2.1",
-            "Deletes elements, each in the database that contains it (the floor plan, a section, a worksheet, a layout, ...), whichever window is the current one; the current window stays. The zones of the call are deleted before all the other elements, so an automatic zone deleted together with its bounding walls is gone before its boundary is; deleting the boundary of an automatic zone without the zone itself can open Archicad's modal 'No closed polygon found' dialog, which blocks the command until someone clicks it in Archicad. Returns an execution result for each input element: an element that could not be deleted (for example because its layer is locked) or a guid that is not in the project gets a failed execution result instead of being skipped silently, and does not stop the other elements from being deleted. With dryRun true nothing is deleted and no undo step is created: the response has dryRun set to true, and each element that passes the checks made before deleting gets wouldDelete, so a script can preview a deletion before making it."
+            "Deletes elements, each in the database that contains it (the floor plan, a section, a worksheet, a layout, ...), whichever window is the current one; the current window stays. An element the renovation filter of the current window hides (a New element on an existing-state plan), which Archicad would silently keep, is deleted under another of the project's renovation filters that shows it, and the window gets its own filter back; with none that shows it, or in a section, elevation or 3D document that does not rebuild itself, it gets a failed execution result that says so. The zones of the call are deleted before all the other elements, so an automatic zone deleted together with its bounding walls is gone before its boundary is; deleting the boundary of an automatic zone without the zone itself can open Archicad's modal 'No closed polygon found' dialog, which blocks the command until someone clicks it in Archicad. Returns an execution result for each input element: an element that could not be deleted (for example because its layer is locked) or a guid that is not in the project gets a failed execution result instead of being skipped silently, and does not stop the other elements from being deleted. With dryRun true nothing is deleted and no undo step is created: the response has dryRun set to true, and each element that passes the checks made before deleting gets wouldDelete, so a script can preview a deletion before making it."
         );
         err |= RegisterCommand<DeleteSelectedElementsCommand> (
             elementCommands, "1.7.3",
@@ -1324,7 +1333,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<CreateAssociativeDimensionsOnSectionCommand> (
             elementCommands, "1.4.0",
-            "Creates associative dimensions on section elements using common wall, slab, beam, column, door and window presets: linear by default, or cumulative, baseline or elevation dimensions (appearance), e.g. level marks. The preset points of multiple section elements can be merged into one continuous dimension chain via sectionElementIds. For Opening tool elements, which Archicad does not associate with dimensions, the OpeningEdges preset places fixed points at their edges instead."
+            "Creates associative dimensions on section elements using common wall, slab, beam, column, door and window presets: linear by default, or cumulative, baseline or elevation dimensions (appearance), e.g. level marks. The preset points of multiple section elements can be merged into one continuous dimension chain via sectionElementIds. The SlabTopFace, SlabBottomFace and SlabOuterFaces presets dimension only the top, bottom or both outer faces of slabs, and slab face points at the same level are kept once on an Elevation dimension (mergeCoincidentPoints), so no level mark is drawn twice. For Opening tool elements, which Archicad does not associate with dimensions, the OpeningEdges preset places fixed points at their edges instead."
         );
         err |= RegisterCommand<CreateWallThicknessDimensionsCommand> (
             elementCommands, "1.4.0",
@@ -1344,7 +1353,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<CreateZonesCommand> (
             elementCommands, "1.1.8",
-            "Creates Zone elements based on the given parameters. Takes the same zone settings as ModifyZones (name, number, category, zone stamp, stamp pen, levels, letter size (roomLSize, in millimetres), contour line, cover fill, 3D surface, polygon display and area reduction), applied by the same helpers; the polygon or reference point, and the layer (layerIndex), are only set here. An item whose area would overlap an existing Zone on the same story fails with an error naming that Zone instead of opening Archicad's modal overlap warning, unless its allowOverlap is true."
+            "Creates Zone elements based on the given parameters. Takes the same zone settings as ModifyZones (name, number, category, zone stamp, stamp pen, levels, letter size (roomLSize, in millimetres), home story link (linkToSettings), contour line, cover fill, 3D surface, polygon display and area reduction), applied by the same helpers; the polygon or reference point, and the layer (layerIndex), are only set here. An item whose area would overlap an existing Zone on the same story fails with an error naming that Zone instead of opening Archicad's modal overlap warning, unless its allowOverlap is true."
         );
         err |= RegisterCommand<CreatePolylinesCommand> (
             elementCommands, "1.1.5",
@@ -1536,6 +1545,8 @@ GSErrCode Initialize (void)
             elementCommands, "1.8.0",
             "Modifies Curtain Wall elements in place, keeping their GUID, properties and classifications: the height, the bottom elevation and story, the reference line (with the same number of segments), and the column (primary) and row (secondary) pattern with its cell assignments, in the fields of CreateCurtainWalls; "
             "the side of the reference line (flipped), the panel offset from the reference line and the nominal width; "
+            "the relation to zones and the theoretical inside and outside borders; "
+            "the settings of the corner and boundary frames (cornerFrame, boundaryFrame: cut line, building material, panel connection hole, contour, angle, object type and connection priority); "
             "and the floor plan display settings GetDetailsOfElements reads: story visibility, display option, view depth, cut, uncut and overhead projection modes, "
             "and the pens and line types of the frame and panel cut lines and of the uncut and overhead lines."
         );
@@ -1632,7 +1643,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<ModifyZonesCommand> (
             elementCommands, "1.8.0",
-            "Modifies Zone elements: name, number, category, zone stamp, stamp pen, height, base offset, top link, floor thickness, letter size (roomLSize, in millimetres), contour line, cover fill, 3D surface (one surface on all sides, or the surfaces of the bounding walls), polygon display (gross or net) and area reduction - the same settings as CreateZones, applied by the same helpers. Only the given fields are changed. geometry replaces the polygon (outline, arcs and holes) of a manual zone in place, so the zone keeps its GUID, properties and other settings; a new polygon that would overlap another zone on the same story is refused unless allowOverlap is true. The reference point of an automatic zone cannot be changed here (SetDetailsOfElements moves it)."
+            "Modifies Zone elements: name, number, category, zone stamp, stamp pen, height, base offset, top link, floor thickness, letter size (roomLSize, in millimetres), home story link (linkToSettings.homeStoryDifference), contour line, cover fill, 3D surface (one surface on all sides, or the surfaces of the bounding walls), polygon display (gross or net) and area reduction - the same settings as CreateZones, applied by the same helpers. Only the given fields are changed. geometry replaces the polygon (outline, arcs and holes) of a manual zone in place, so the zone keeps its GUID, properties and other settings; a new polygon that would overlap another zone on the same story is refused unless allowOverlap is true. The reference point of an automatic zone cannot be changed here (SetDetailsOfElements moves it)."
         );
         err |=RegisterCommand<MeasureTextsCommand> (
             elementCommands, "1.7.3",
@@ -1648,7 +1659,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<GetModelExtentCommand> (
             elementCommands, "2.0.0",
-            "Returns the 3D extent (xMin, yMin, zMin, xMax, yMax, zMax) of the current database, the region Archicad's Fit in Window would show. Archicad gives it from the 3D window; from other windows, such as the floor plan, the command reads it from the 3D model database without changing the visible window, and fails, saying so, when Archicad still refuses."
+            "Returns the 3D extent (xMin, yMin, zMin, xMax, yMax, zMax) of the current database, the region Archicad's Fit in Window would show. Archicad gives it from the 3D window; from other windows, such as the floor plan, the command reads it from the 3D model database, or, where Archicad refuses that, opens the 3D window for the moment it reads it and then makes the previous window current again; it fails, saying so, when Archicad still refuses."
         );
         err |= RegisterCommand<AddElementNotificationClientCommand> (
             elementCommands, "1.2.8",
@@ -1769,7 +1780,9 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<CreateFavoritesFromElementsCommand> (
             favoritesCommands, "1.1.2",
-            "Create favorites from the given elements."
+            "Create favorites from the given elements. From Archicad 29 also from MEP elements (routes, terminals, accessories, "
+            "equipment, fittings, flexible segments, branches and take-offs; from Archicad 30 also electrical panels and devices), "
+            "with the settings Pick Up Parameters takes from them, a route's with its segment and node settings; for those the folder must exist."
         );
         err |= RegisterCommand<ImportFavoritesCommand> (
             favoritesCommands, "1.5.0",
@@ -1808,7 +1821,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<UpdateFavoritesFromElementsCommand> (
             favoritesCommands, "1.5.4",
-            "Update existing favorites from the given elements."
+            "Update existing favorites from the given elements. From Archicad 29 also from MEP elements, as CreateFavoritesFromElements."
         );
         err |= RegisterCommand<RenameFavoritesCommand> (
             favoritesCommands, "1.5.4",
@@ -2180,7 +2193,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<DeleteAndReplaceAttributesCommand> (
             attributeCommands, "2.0.0",
-            "Deletes fills, line types, surfaces, building materials, profiles, zone categories or layers and replaces each by another attribute of the same type wherever it was used, like Delete and Replace in the Attribute Manager. Every reference is rewritten to the replacement, the way ReindexAttributes rewrites them: the fields of the elements in the floor plan and in every view and layout, the parameters of library part based elements, their memo data, the tool defaults, the Favorites, the other attributes that refer to it (composites, building materials, surfaces, profiles, MEP systems) and the graphic override rules. A profile is replaced where a wall or a column or beam segment uses the profile structure, and in the Profile parameters of library part based elements; a zone category in zones. A layer is emptied instead, since deleting a layer deletes its elements: every element on it, in the floor plan and in every view and layout, is moved to the replacement layer (as ReindexLayers moves them), then the tool defaults and Favorites on it, and the layer is deleted only once it is empty. The Archicad Layer cannot be deleted, a layer with elements from a hotlinked module is not deleted, and if an element cannot be moved or Archicad does not delete the layer, everything is put back. The sections, elevations, interior elevations and 3D documents that show elements of the deleted layer are listed in viewsToRebuild. Elements on a hidden or locked layer are changed too: their layers are shown and unlocked for the change and put back afterwards (in the current window). If an element cannot be changed (it is locked itself, or not reserved in Teamwork), everything is put back and that attribute is not deleted. Elements from hotlinked modules cannot be changed and are listed. Indices typed into GDL scripts are not found, and the frame and panel classes of curtain wall Favorites and of the Curtain Wall tool default keep the deleted attribute (named in the warnings). If a tool default, Favorite, attribute or rule cannot be rewritten to the replacement, it keeps a copy of the deleted attribute with its name and a new attribute id, named in the warnings. The whole call is one undo step. With dryRun true nothing is changed and no undo step is created: the response has dryRun set to true, and each attribute that passes the checks gets wouldDelete and lists every reference a real run would rewrite (elements, tool defaults, Favorites, other attributes, graphic override rules, elements from hotlinked modules). Available from Archicad 27."
+            "Deletes fills, line types, surfaces, building materials, profiles, zone categories or layers and replaces each by another attribute of the same type wherever it was used, like Delete and Replace in the Attribute Manager. Every reference is rewritten to the replacement, the way ReindexAttributes rewrites them: the fields of the elements in the floor plan and in every view and layout, the parameters of library part based elements, their memo data, the tool defaults, the Favorites, the other attributes that refer to it (composites, building materials, surfaces, profiles, MEP systems) and the graphic override rules. A profile is replaced where a wall or a column or beam segment uses the profile structure, and in the Profile parameters of library part based elements; a zone category in zones. A layer is emptied instead, since deleting a layer deletes its elements: every element on it, in the floor plan and in every view and layout, is moved to the replacement layer (as ReindexLayers moves them), then the tool defaults and Favorites on it, and the layer is deleted only once it is empty. The Archicad Layer cannot be deleted, a layer with elements from a hotlinked module is not deleted, and if an element cannot be moved or Archicad does not delete the layer, everything is put back. The sections, elevations, interior elevations and 3D documents that show elements of the deleted layer are listed in viewsToRebuild. Elements on a hidden or locked layer are changed too: their layers are shown and unlocked for the change and put back afterwards (in the current window; for a layer, also in each view and layout that holds one of its elements, as the Layout Book keeps its own layer settings). If an element cannot be changed (it is locked itself, or not reserved in Teamwork), everything is put back and that attribute is not deleted; for a layer, the error names why for the first elements and the view or layout each is in. Elements from hotlinked modules cannot be changed and are listed. Indices typed into GDL scripts are not found, and the frame and panel classes of curtain wall Favorites and of the Curtain Wall tool default keep the deleted attribute (named in the warnings). If a tool default, Favorite, attribute or rule cannot be rewritten to the replacement, it keeps a copy of the deleted attribute with its name and a new attribute id, named in the warnings. The whole call is one undo step. With dryRun true nothing is changed and no undo step is created: the response has dryRun set to true, and each attribute that passes the checks gets wouldDelete and lists every reference a real run would rewrite (elements, tool defaults, Favorites, other attributes, graphic override rules, elements from hotlinked modules). Available from Archicad 27."
         );
         err |= RegisterCommand<GetUnusedAttributesCommand> (
             attributeCommands, "2.0.0",
@@ -2623,7 +2636,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<UpdateLibraryPartSectionsCommand> (
             libraryCommands, "2.0.0",
-            "Replaces the text of existing sections (scripts, comment, keywords, copyright) of a loaded library part, found by its name. Each section is read back after the update, and the output has one execution result per section."
+            "Replaces the text of existing sections (scripts, comment, keywords, copyright) of a loaded library part, found by its name. Each section is read back after the update, and the output has one execution result per section. A part of the embedded library that Archicad does not report editable, as in a saved project or one made by CreateLibraryPartFromElements, is changed in a temporary copy that then replaces it, keeping its main GUID, and the libraries are reloaded; there only the scripts, the comment and the keywords with subIdent 0 can be replaced (the author and license of the copyright with SetLibraryPartMetadata). From Archicad 28; before that such a part is refused."
         );
         err |= RegisterCommand<GetLibraryPart2DPrimitivesCommand> (
             libraryCommands, "2.0.0",
@@ -2811,7 +2824,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<ModifyDetailMarkersCommand> (
             navigatorCommands, "2.0.0",
-            "Changes the name, the reference ID, the clip polygon, the boundary's pen and line type, the marker symbol's angle, always-horizontal setting and pen, and 'Copy construction elements only' of Detail and Worksheet markers. Not written: the base point (Archicad places it at the center of the clip polygon's bounding box when the marker is created), the viewpoint the marker refers to, and the marker symbol's other settings, which are parameters of the library part placed as the marker (markerId in GetDetailsOfElements). A value Archicad did not apply gets a failed execution result."
+            "Changes the name, the reference ID, the clip polygon, the boundary's pen and line type, the marker symbol's angle, always-horizontal setting and pen, and 'Copy construction elements only' of Detail and Worksheet markers. Not written: the base point (Archicad places it at the center of the clip polygon's bounding box when the marker is created), the viewpoint the marker refers to, and the marker symbol's other settings, which are parameters of the library part placed as the marker (markerId in GetDetailsOfElements). A value Archicad did not apply gets a failed execution result, and everything the item changed is put back as it was and read back; the boundary pen is refused, as Archicad reads the marker symbol's pen as the marker's pen."
         );
         err |= RegisterCommand<CreateLayoutCommand> (
             navigatorCommands, "1.4.0",
@@ -2979,7 +2992,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<GetCamerasCommand> (
             navigatorCommands, "2.0.0",
-            "Gets the Camera Sets (camera paths) of the project with their name, whether the set is the active one, its current camera, and its cameras in path order. Each camera has its element id, whether it is active in the path, its pen, and its perspective: camera and target position, distance, azimuth, view cone, roll angle, two-point perspective and sun, in the shape Set3DProjectionSettings accepts, so passing a camera's perspective there shows its view in the 3D window. Archicad cameras are always perspective; they have no name of their own."
+            "Gets the Camera Sets (camera paths) of the project with their name, whether the set is the active one, the first and last camera its animation shows, its current camera, and its cameras in path order. Each camera has its element id, whether it is active in the path, its pen, the frames the animation waits at it, the Bezier direction of the path at it, and its perspective: camera and target position, distance, azimuth, view cone, roll angle, two-point perspective and sun, in the shape Set3DProjectionSettings accepts, so passing a camera's perspective there shows its view in the 3D window. Archicad cameras are always perspective; they have no name of their own."
         );
         err |= RegisterCommand<CreateCameraSetsCommand> (
             navigatorCommands, "2.0.1",
@@ -2991,11 +3004,11 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<CreateCamerasCommand> (
             navigatorCommands, "2.0.1",
-            "Creates perspective cameras, each added at the end of the path of the given Camera Set, from the camera and target positions (with their heights) and optionally the view cone, roll angle, two-point perspective, sun (by angles or by date and time) and pen; the rest comes from the Camera tool defaults. Returns their element ids, which GetCameras lists. Delete them with DeleteElements."
+            "Creates perspective cameras, each added at the end of the path of the given Camera Set, from the camera and target positions (with their heights) and optionally the view cone, roll angle, two-point perspective, sun (by angles or by date and time), pen and the frames the animation waits at the camera; the rest comes from the Camera tool defaults, and Archicad computes the Bezier direction of the path at the camera, which GetCameras reads. Returns their element ids, which GetCameras lists. Delete them with DeleteElements."
         );
         err |= RegisterCommand<ModifyCamerasCommand> (
             navigatorCommands, "2.0.1",
-            "Changes perspective cameras: the camera and target positions (with their heights), view cone, roll angle, two-point perspective, sun (by angles or by date and time) and pen. Values not given are kept; each camera keeps its element id, its Camera Set and its place in the path. View cone and roll angle are in the units GetCameras returns them."
+            "Changes perspective cameras: the camera and target positions (with their heights), view cone, roll angle, two-point perspective, sun (by angles or by date and time), pen and the frames the animation waits at the camera. Values not given are kept; each camera keeps its element id, its Camera Set and its place in the path. View cone and roll angle are in the units GetCameras returns them."
         );
         err |= RegisterCommand<Get3DStylesCommand> (
             navigatorCommands, "2.0.0",
@@ -3030,7 +3043,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<Set3DWindowSettingsCommand> (
             navigatorCommands, "1.7.3",
-            "Changes the pixel size of the 3D window and/or the zoom (scale and displacement) of its projection; the values not given are kept. Returns the settings read back after the change. Archicad may need a rebuild of the 3D window (RebuildView) before it shows the change, e.g. before SaveCurrentWindowAsImage."
+            "Changes the pixel size of the 3D window and/or the zoom (scale and displacement) of its projection; the values not given are kept. Returns the settings read back after the change, and an error naming each given value Archicad did not keep. Archicad resets the zoom of a resized window after the command has answered (Archicad 25 to 30), so a call that changes the size and gives a zoom is refused without changing anything: set the zoom in a call of its own after the resize. Archicad may need a rebuild of the 3D window (RebuildView) before it shows the change, e.g. before SaveCurrentWindowAsImage."
         );
         err |= RegisterCommand<Get3DDocumentSettingsCommand> (
             navigatorCommands, "2.0.0",
@@ -3094,11 +3107,11 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<SetSectionsAndElevationsDetailsCommand> (
             navigatorCommands, "2.0.0",
-            "Sets settings of the given Section and Elevation elements: pens, line types, horizontal and vertical range, model effects, story handles and markers. The name and the reference ID are changed with ModifySections."
+            "Sets settings of the given Section and Elevation elements: pens, line types, horizontal and vertical range, model effects, story handles and markers, and the marker reference (markerReference: makes a marker unlinked, and whether it refers to the drawing; a link to a viewpoint, view or drawing is refused, as Archicad does not keep one written through its API, and a change Archicad does not keep fails the item). The name and the reference ID are changed with ModifySections."
         );
         err |= RegisterCommand<SetInteriorElevationsDetailsCommand> (
             navigatorCommands, "2.0.1",
-            "Sets settings of the given Interior Elevation elements: the stories they are shown on, the common marker's visibility, pen, font and sizes, and for each segment, chosen by its index in GetDetailsOfElements' segments, its name, reference ID and the segment settings of SetSectionsAndElevationsDetails. The element keeps its GUID and its segments keep their viewpoints. A bad segment entry changes nothing on that element, a change Archicad refuses fails the item with the fields that were asked for, and a change Archicad does not keep (read back after the change) fails the item with the fields it did not apply."
+            "Sets settings of the given Interior Elevation elements: the stories they are shown on, the common marker's visibility, pen, font and sizes, and for each segment, chosen by its index in GetDetailsOfElements' segments, its name, reference ID and the segment settings of SetSectionsAndElevationsDetails. The element keeps its GUID and its segments keep their viewpoints. A bad segment entry changes nothing on that element, a change Archicad refuses fails the item with the fields that were asked for, and a change Archicad does not keep (read back after the change) fails the item with the fields it did not apply. Archicad writes a segment's settings onto the other segments of an interior elevation too, and does not keep the common marker's pen, font, sizes or visibility: such a change fails the item, names the fields and segments, and the interior elevation is put back as it was."
         );
         err |= RegisterCommand<MoveNavigatorItemCommand> (
             navigatorCommands, "1.1.7",
@@ -3739,7 +3752,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<CreateAnalyticalLoadCombinationsCommand> (
             analyticalCommands, "1.8.0",
-            "Creates structural analysis load combinations, optionally with their load factors, in one undo step and returns their identifiers. The combination type is available from Archicad 27."
+            "Creates structural analysis load combinations, optionally with their load factors, in one undo step and returns their identifiers. The combination type is available from Archicad 27. A combination is read back after it is created; when Archicad did not keep its nationalStandard or type (Archicad 29 keeps a nationalStandard only for the ANS category and a type only for categories other than ANS and ALS), it is deleted again and its item is an error that names them."
         );
         err |= RegisterCommand<DeleteAnalyticalLoadGroupsCommand> (
             analyticalCommands, "1.8.0",
@@ -3884,6 +3897,10 @@ GSErrCode Initialize (void)
             scriptUICommands, "1.5.4",
             "Retrieves and clears the result last submitted from a Script UI window's page (via window.ACAPI.SubmitResult), if any, and reports whether the window is still open, so a waiting script can stop when the user closes it. The window is picked by uiId or scriptId; without them the first window is used."
         );
+        err |= RegisterCommand<ShowScriptProgressCommand> (
+            scriptUICommands, "2.2.1",
+            "Shows a script's progress in the Tapir Palette between its commands: a ring with the percentage of done out of total (spinning without a total) over the Run button, the given text in place of the script pop-up, and a red Stop button over the star. It answers stopRequested once the user clicks Stop, so the script can stop at a safe point; end puts the palette's buttons back. Nothing is shown while the palette is closed. A long Tapir command the script runs shows its own progress in the same ring and gives it back."
+        );
         err |= RegisterCommand<OpenSettingsDialogCommand> (
             scriptUICommands, "2.0.0",
             "Opens Archicad's settings dialog of the selected elements or the current tool (Archicad 28 and later), or the default settings dialog of the given element type, waits for the user and reports whether the dialog was closed with OK or Cancel."
@@ -3975,6 +3992,10 @@ GSErrCode Initialize (void)
         err |= RegisterCommand<GetAddOnStartupStatisticsCommand> (
             developerCommands, "2.2.0",
             "Returns how long Archicad took to load the add-on: its Initialize and, within it, the registration of the commands, during which Archicad reads the schemas of each. With measureSchemaLoading it also measures, in this Archicad, how long Archicad's JSON module takes to read the input schemas of every command written as builds before the compact schemas gave them to Archicad and as the compact text it gets now. It also returns what the palette's last download of its script repositories sent and got, and with measureScriptDownload downloads them twice into a scratch folder, to compare how long Archicad waited for the download before #3390 (every file, on the main thread) with how long it waits since #3395 (only what changed, on a thread of its own) and now that the add-on carries the built-in scripts (no request). It also returns how the built-in scripts were written out from the add-on when they were last listed, and the onlineChecks setting with what this start did online. Used by Tapir developers and the community test runner's checks."
+        );
+        err |= RegisterCommand<TestProgressRingCommand> (
+            developerCommands, "2.2.1",
+            "Counts for a few seconds while the Tapir Palette shows the count as a progress ring over its Run button, what runs over the script pop-up and a red Stop button over the star, so that a tester can see whether Archicad repaints the palette while a command keeps its main thread and whether Esc and the Stop button stop the command (#2193). Returns the steps counted and what stopped them. Used by Tapir developers and testers."
         );
         AddCommandGroup (developerCommands);
     }

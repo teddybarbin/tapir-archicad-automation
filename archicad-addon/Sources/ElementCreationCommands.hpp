@@ -35,6 +35,13 @@ API_Coord GetPicturePosition (const API_PictureType& picture);
 // pattern cells of a memo from CurtainWallPatternCell objects. Both return the reason on invalid input.
 GS::Optional<GS::UniString> ApplyCurtainWallPattern (const GS::ObjectState& patternOS, const char* fieldName, API_CWSegmentPatternData& pattern);
 GS::Optional<GS::UniString> ApplyCurtainWallPatternCells (const GS::Array<GS::ObjectState>& cells, const API_Element& element, API_ElementMemo& memo, bool patternChanged);
+// Shared by GetDetailsOfElementsCommand (ElementCommands.cpp) and ModifyCurtainWallsCommand
+// (ExtendedElementCommands.cpp): a vertex of the reference line of a vertical curtain wall between
+// memo.coords as read and the floor plan (#3791). Archicad 25 and 26 give the memo.coords of a
+// flipped vertical curtain wall back with y negated: after a flip the end of a reference line at
+// y 940 read -940. They take written coordinates on the floor plan. From Archicad 27 on, and for a
+// slanted or unflipped curtain wall, the coordinates are returned unchanged.
+API_Coord CurtainWallMemoToFloorPlan (const API_CurtainWallType& curtainWall, const API_Coord& coord);
 
 class CreateElementsCommandBase : public CommandBase
 {
@@ -66,7 +73,10 @@ protected:
     virtual GSErrCode AfterCreateWithReason (const API_Element& requestedElement, const API_Guid& newElementGuid, const GS::ObjectState& parameters, GS::UniString& /*failureReason*/) const { return AfterCreate (requestedElement, newElementGuid, parameters); }
     // Called when ACAPI_Element_Create refused the item: the input it was refused with, for the
     // error message, since Archicad names no reason. Each part starts with a space; empty by default.
-    virtual GS::UniString GetCreateFailureContext (const API_Element& /*requestedElement*/, const GS::ObjectState& /*parameters*/) const { return {}; }
+    virtual GS::UniString GetCreateFailureContext (const API_Element& /*requestedElement*/, const API_ElementMemo& /*memo*/, const GS::ObjectState& /*parameters*/) const { return {}; }
+    // The error response of an item Archicad refused to create: GetCreateFailureContext, then each
+    // index of the element the project does not hold (GetMissingIndicesOfNewElement, #3727).
+    GS::ObjectState CreateFailureResponse (GSErrCode err, const API_Element& requestedElement, const API_ElementMemo& memo, const GS::ObjectState& parameters) const;
     // Called once inside the undoable command, with the database the elements would be created in
     // (the one given by databaseId, else the current one): a non-empty text says why this element
     // type cannot be placed there, and the call fails with it before anything is created. Empty by
@@ -95,6 +105,7 @@ public:
     virtual GS::Optional<GS::UniString> GetInputParametersSchema () const override;
     virtual GS::Optional<GS::ObjectState> SetTypeSpecificParameters (API_Element& element, API_ElementMemo& memo, const Stories& stories, const GS::ObjectState& parameters) const override;
     virtual GSErrCode AfterCreateWithReason (const API_Element& requestedElement, const API_Guid& newElementGuid, const GS::ObjectState& parameters, GS::UniString& failureReason) const override;
+    virtual GS::UniString GetSettingsNotKept (const API_Element& requestedElement, const API_Guid& newElementGuid, const GS::ObjectState& parameters) const override;
 };
 
 class CreateSlabsCommand : public CreateElementsCommandBase
@@ -120,9 +131,22 @@ public:
 void AddZoneContourAndCoverFill (const API_ZoneType& zone, GS::ObjectState& details);
 GS::Optional<GS::UniString> ApplyZoneContourAndCoverFill (const GS::ObjectState& details, API_ZoneType& zone, API_Element* mask);
 // Reads a changed zone back and names each of coverFill.useLocalOrigo, locOrigo and fillAngle given
-// in details that Archicad did not keep: ACAPI_Element_Change returns NoError while it leaves them
-// as they were (#3409), so ModifyZones and SetDetailsOfElements fail the item instead of a success.
-GS::Optional<GS::UniString> GetUnappliedZoneCoverFill (const API_Guid& guid, const GS::ObjectState& details);
+// in details, and linkToSettings.homeStoryDifference (#3773), that Archicad did not keep:
+// ACAPI_Element_Change returns NoError while it leaves them as they were (#3409), so ModifyZones
+// and SetDetailsOfElements fail the item instead of a success.
+GS::Optional<GS::UniString> GetUnappliedZoneSettings (const API_Guid& guid, const GS::ObjectState& details);
+
+// The element type of an element read with ACAPI_Element_Get. Archicad can read a circle back as an Arc
+// (API_ArcID) whose whole flag is set, list it among the arcs too and make an Arc favorite of it (seen
+// in Archicad 26, 29 and 30). This answers API_CircleID for such an arc, so a circle stays a Circle.
+API_ElemTypeID GetElemTypeIdOfElement (const API_Element& element);
+
+// Compares the polygon memo parts of a Zone or a Mesh given back to PutElementBack: the corners of
+// each contour in order (a start at another corner of the same contour counts as the same, as
+// Archicad may store it so), with the heights of a mesh's corners (meshPolyZ) and its level lines
+// when withMeshParts. Answers an empty text when they are the same, otherwise what differs.
+GS::UniString ComparePolygonMemo (const API_ElementMemo& before, const API_ElementMemo& after, bool withMeshParts);
+
 void AddZoneDisplayStampPenAndReduction (const API_ZoneType& zone, GS::ObjectState& details);
 GS::Optional<GS::UniString> ApplyZoneDisplayStampPenAndReduction (const GS::ObjectState& details, API_ZoneType& zone, API_Element* mask);
 
@@ -142,6 +166,7 @@ public:
     CreatePolylinesCommand ();
     virtual GS::Optional<GS::UniString> GetInputParametersSchema () const override;
     virtual GS::Optional<GS::ObjectState> SetTypeSpecificParameters (API_Element& element, API_ElementMemo& memo, const Stories& stories, const GS::ObjectState& parameters) const override;
+    virtual GSErrCode AfterCreateWithReason (const API_Element& requestedElement, const API_Guid& newElementGuid, const GS::ObjectState& parameters, GS::UniString& failureReason) const override;
 };
 
 class ModifyPolylinesCommand : public CommandBase
@@ -160,6 +185,7 @@ public:
     CreateLineElementsCommand ();
     virtual GS::Optional<GS::UniString> GetInputParametersSchema () const override;
     virtual GS::Optional<GS::ObjectState> SetTypeSpecificParameters (API_Element& element, API_ElementMemo& memo, const Stories& stories, const GS::ObjectState& parameters) const override;
+    virtual GSErrCode AfterCreateWithReason (const API_Element& requestedElement, const API_Guid& newElementGuid, const GS::ObjectState& parameters, GS::UniString& failureReason) const override;
 };
 
 class CreateArcsCommand : public CreateElementsCommandBase
@@ -168,6 +194,7 @@ public:
     CreateArcsCommand ();
     virtual GS::Optional<GS::UniString> GetInputParametersSchema () const override;
     virtual GS::Optional<GS::ObjectState> SetTypeSpecificParameters (API_Element& element, API_ElementMemo& memo, const Stories& stories, const GS::ObjectState& parameters) const override;
+    virtual GSErrCode AfterCreateWithReason (const API_Element& requestedElement, const API_Guid& newElementGuid, const GS::ObjectState& parameters, GS::UniString& failureReason) const override;
 };
 
 class CreateCirclesCommand : public CreateElementsCommandBase
@@ -176,6 +203,7 @@ public:
     CreateCirclesCommand ();
     virtual GS::Optional<GS::UniString> GetInputParametersSchema () const override;
     virtual GS::Optional<GS::ObjectState> SetTypeSpecificParameters (API_Element& element, API_ElementMemo& memo, const Stories& stories, const GS::ObjectState& parameters) const override;
+    virtual GSErrCode AfterCreateWithReason (const API_Element& requestedElement, const API_Guid& newElementGuid, const GS::ObjectState& parameters, GS::UniString& failureReason) const override;
 };
 
 class CreateHotspotsCommand : public CreateElementsCommandBase
@@ -218,6 +246,7 @@ public:
     CreateSplinesCommand ();
     virtual GS::Optional<GS::UniString> GetInputParametersSchema () const override;
     virtual GS::Optional<GS::ObjectState> SetTypeSpecificParameters (API_Element& element, API_ElementMemo& memo, const Stories& stories, const GS::ObjectState& parameters) const override;
+    virtual GSErrCode AfterCreateWithReason (const API_Element& requestedElement, const API_Guid& newElementGuid, const GS::ObjectState& parameters, GS::UniString& failureReason) const override;
 };
 
 class CreateObjectsCommand : public CreateElementsCommandBase
@@ -226,6 +255,7 @@ public:
     CreateObjectsCommand ();
     virtual GS::Optional<GS::UniString> GetInputParametersSchema () const override;
     virtual GS::Optional<GS::ObjectState> SetTypeSpecificParameters (API_Element& element, API_ElementMemo& memo, const Stories& stories, const GS::ObjectState& parameters) const override;
+    virtual GSErrCode AfterCreateWithReason (const API_Element& requestedElement, const API_Guid& newElementGuid, const GS::ObjectState& parameters, GS::UniString& failureReason) const override;
 };
 
 class CreateLampsCommand : public CreateElementsCommandBase
@@ -234,6 +264,7 @@ public:
     CreateLampsCommand ();
     virtual GS::Optional<GS::UniString> GetInputParametersSchema () const override;
     virtual GS::Optional<GS::ObjectState> SetTypeSpecificParameters (API_Element& element, API_ElementMemo& memo, const Stories& stories, const GS::ObjectState& parameters) const override;
+    virtual GSErrCode AfterCreateWithReason (const API_Element& requestedElement, const API_Guid& newElementGuid, const GS::ObjectState& parameters, GS::UniString& failureReason) const override;
 };
 
 class CreateMeshesCommand : public CreateElementsCommandBase
@@ -250,6 +281,8 @@ public:
     CreateCurtainWallsCommand ();
     virtual GS::Optional<GS::UniString> GetInputParametersSchema () const override;
     virtual GS::Optional<GS::ObjectState> SetTypeSpecificParameters (API_Element& element, API_ElementMemo& memo, const Stories& stories, const GS::ObjectState& parameters) const override;
+protected:
+    virtual GS::UniString GetCreateFailureContext (const API_Element& requestedElement, const API_ElementMemo& memo, const GS::ObjectState& parameters) const override;
 };
 
 class CreateRailingsUpstreamCommand : public CreateElementsCommandBase
@@ -306,6 +339,8 @@ public:
     virtual GS::Optional<GS::UniString> GetInputParametersSchema () const override;
     virtual GS::Optional<GS::ObjectState> SetTypeSpecificParameters (API_Element& element, API_ElementMemo& memo, const Stories& stories, const GS::ObjectState& parameters) const override;
     virtual GSErrCode AfterCreate (const API_Element& requestedElement, const API_Guid& newElementGuid, const GS::ObjectState& parameters) const override;
+    virtual GS::UniString GetSettingsNotKept (const API_Element& requestedElement, const API_Guid& newElementGuid, const GS::ObjectState& parameters) const override;
+    virtual GS::UniString GetCreateFailureContext (const API_Element& requestedElement, const API_ElementMemo& memo, const GS::ObjectState& parameters) const override;
 };
 
 class CreateTextsCommand : public CreateElementsCommandBase
@@ -355,6 +390,9 @@ public:
 // textPen (onlyDimensionText, textPosition, textDirection, witnessForm, witnessValue, marker and
 // textBox), with the same keys (#3133).
 void AddAngleDimensionSettingsDetails (const API_AngleDimensionType& angleDimension, GS::ObjectState& details);
+// The measured lines of an angle dimension for GetDetailsOfElements (firstLine and secondLine,
+// #/AngleDimensionLine), with the 3D locations of their points.
+void AddAngleDimensionLinesDetails (const API_AngleDimensionType& angleDimension, GS::ObjectState& details);
 
 // The text box of a dimension text (#/DimensionNote, API_NoteType), shared by the angle dimension
 // commands and the radial dimension commands (ExtendedElementCommands.cpp, #3133).
@@ -365,6 +403,9 @@ void AddAngleDimensionSettingsDetails (const API_AngleDimensionType& angleDimens
 GS::ObjectState CreateDimensionNoteObjectState (const API_NoteType& note);
 GS::Optional<GS::ObjectState> ApplyDimensionNote (const GS::ObjectState& noteOS, const GS::UniString& path, API_NoteType& note, API_NoteType* noteMask);
 GS::UniString GetDimensionNoteNotKept (const GS::ObjectState& noteOS, const API_NoteType& wanted, const API_NoteType& got, const GS::UniString& path);
+// Names (comma separated, prefixed with path) the fields of a dimension note that noteMask marks as
+// written and that differ between before and after (doubles within 1e-6), for PutElementBack.
+GS::UniString CompareWrittenDimensionNoteFields (const API_NoteType& noteMask, const API_NoteType& before, const API_NoteType& after, const GS::UniString& path);
 
 class ModifyAngleDimensionsCommand : public CommandBase
 {
@@ -491,6 +532,15 @@ public:
     virtual GS::ObjectState Execute (const GS::ObjectState& parameters, GS::ProcessControl& processControl) const override;
 };
 
+// The image formats the Picture tool takes (API_PictureFormat), told apart by their first bytes.
+enum class PictureFileFormat { Unknown, Bitmap, GIF, TIFF, JPEG, PNG };
+
+// Reads the format and the size in pixels from the header of an image file. Returns false when
+// the data is none of PNG, JPEG, GIF, TIFF and BMP or its size cannot be found. Only the header is
+// read: the image itself is decoded by Archicad. CreatePictures needs the size to keep the
+// proportions when only the width or only the height is given; GetCurrentViewImage reports it.
+bool GetPictureFileInfo (const unsigned char* data, UInt64 size, PictureFileFormat& format, UInt32& width, UInt32& height);
+
 // Shared helpers for Text/Label style, content and leader-line fields - declared here so
 // GetDetailsOfElementsCommand (ElementCommands.cpp) can read them back via AddXDetails.
 namespace TextLabelDetails {
@@ -535,6 +585,27 @@ GSErrCode KeepTextFactors (const API_Guid& elemGuid, double widthFactor, double 
 // auto-width (see ApplyTextContent), so CreateTexts and ModifyTexts call this after it.
 GSErrCode SetTextWrapWidth (const API_Guid& elemGuid, double width);
 
+// A Text label draws its frame with the pen of its leader line and anchors its text on the line of
+// the leader line's anchorPoint (Top, Middle or Bottom), on the side the leader line comes from:
+// Archicad reads u.text.contourPen back from the label's pen and u.text.anchor from anchorPoint and
+// that side, and drops a value written to u.text alone (AC30 INT, AC29 GER, #3887). So
+// style.usedContour also sets the label's framed, style.contourPenIndex its pen, style.anchor its
+// anchorPoint and style.contourOffset its contourOffset, unless leaderLine gives them; a usedContour,
+// contourPenIndex or anchor line that contradicts leaderLine.framed, penIndex or anchorPoint is refused
+// as a bad parameter. Writes only the label's own
+// fields, so it can be called before or after the style.
+GS::Optional<GS::ObjectState> ApplyTextLabelPenAndAnchorFromStyle (const GS::ObjectState* styleOS, const GS::ObjectState* leaderLineOS, API_LabelType& label, API_Element* mask);
+// The style fields of a Text label Archicad may not keep (angle, anchor, usedContour, contourPenIndex,
+// contourOffset, the label's own) that style gives and got does not hold as wanted has them, each as " style.<key>".
+GS::UniString TextLabelStyleFieldsNotKept (const GS::ObjectState& style, const API_LabelType& wanted, const API_LabelType& got);
+// The fields of a label ModifyLabels wrote (those in mask) that read back different from before, for
+// PutElementBack: lengths, angles and factors with a tolerance (the factors skipped with skipFactors,
+// as a content write resets them and they are written after it), the rest exactly.
+GS::UniString TextLabelPutBackDifferences (const API_Element& mask, const API_Element& before, const API_Element& after, bool skipFactors);
+// The text content (its text, paragraphs and run styles) that differs between two text memos.
+GS::UniString TextContentDifferences (const API_ElementMemo& before, const API_ElementMemo& after);
+// The style of a Text label as AddTextStyleDetails gives it, with the label's own frame offset.
+void AddTextLabelStyleDetails (GS::ObjectState& os, const API_LabelType& label, bool includeReadOnly);
 void AddLabelLeaderLineDetails (GS::ObjectState& os, const API_LabelType& label);
 // Returns an error response for an attribute reference that cannot be resolved.
 GS::Optional<GS::ObjectState> ApplyLabelLeaderLineSettableDetails (const GS::ObjectState& details, API_LabelType& label, API_Element* mask);

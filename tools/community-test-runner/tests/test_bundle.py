@@ -18,6 +18,7 @@ AC30 = {"version": "30", "archicadExe": "Archicad.exe"}
 CFG = {"repo": "o/r"}
 A, B, W = "a" * 40, "b" * 40, "c" * 40
 BUNDLE_SHA = "d" * 40
+F = r.DEFAULTS["checkFolder"]
 # The line archicad_test_status.yml reads (its regular expression, as there).
 STATUS_LINE = re.compile(r"^tapir-test: AC([0-9]{2}) ([A-Za-z_-]{2,8} )?(PASS|FAIL) ([0-9]+)/([0-9]+) build ([0-9a-f]{7,40}) ")
 
@@ -83,11 +84,21 @@ class ResultsTest(unittest.TestCase):
         # the member without checks of its own: every check's passes, not the other member's failure
         self.assertEqual([(x["file"], x["ok"]) for x in judged[3]], [("a.json", True), ("main.json", True)])
 
-    def test_after_a_crash_only_checks_that_finished_pass(self):
-        rows = [row("a.json", True), row("b.json", False, "connection"), row("b.json", False, "crash")]
+    def test_a_crash_is_the_check_it_happened_in(self):
+        # the checks after it ran in an Archicad started again (run_installed), so the others count
+        rows = [row("b.json", False, "connection"), row("b.json", False, "crash"), row("a.json", True),
+                row("main.json", True)]
         self.assertEqual(sorted(r.bundle_results(rows, [1, 2], self.OWNERS, [])), [1])
-        # a member run with every check never passes when Archicad stopped
+        self.assertEqual(sorted(r.bundle_results(rows, [1, 2, 3], self.OWNERS, [3])), [1, 3])
+        # a crash in a check no member holds is the failure of the member run with every check
+        rows = [row("main.json", False, "crash"), row("a.json", True)]
+        self.assertEqual(sorted(r.bundle_results(rows, [1, 3], self.OWNERS, [3])), [1])
+
+    def test_a_check_that_did_not_run_passes_nobody_who_holds_it(self):
+        rows = [row("a.json", True), row("b.json", False, "crash"), row("main.json", None, r.NOT_RUN)]
         self.assertEqual(sorted(r.bundle_results(rows, [1, 2, 3], self.OWNERS, [3])), [1])
+        rows = [row("a.json", None, r.NOT_RUN), row("main.json", True)]
+        self.assertEqual(sorted(r.bundle_results(rows, [1, 3], self.OWNERS, [3])), [])
 
     def test_a_failure_no_check_is_blamed_for_passes_nobody(self):
         rows = [row("a.json", True), row("b.json", True), row(None, False, "quit")]
@@ -159,7 +170,8 @@ class TestBundleTest(StateDir):
     def gh(self, labelled=((1, A), (2, B), (3, W))):
         gh = mock.Mock()
         gh.already_reported.return_value = False
-        gh.check_paths.side_effect = lambda number, folder: {1: ["x/a.json"], 2: ["x/b.json"], 3: []}[number]
+        gh.check_paths.side_effect = lambda number, folder: {1: [F + "a.json"], 2: [F + "b.json"], 3: []}[number]
+        gh.related.return_value = None  # builds from before the list: 3, with no check of its own, runs every check
         gh.pulls_to_test.return_value = [member(n, sha) for n, sha in labelled]
         return gh
 
@@ -187,6 +199,22 @@ class TestBundleTest(StateDir):
         self.assertEqual(STATUS_LINE.match(posted[9]).group(6), BUNDLE_SHA[:7])
         self.assertIn("passed for #1, #3", result["text"])
 
+    def test_related_checks_belong_to_the_members_whose_change_reaches_them(self):
+        gh = self.gh()
+        lists = {A: {"checks": ["a.json", "r1.json"], "every": False, "why": ""},
+                 B: {"checks": ["b.json"], "every": False, "why": ""},
+                 W: {"checks": ["r2.json"], "every": False, "why": ""}}
+        gh.related.side_effect = lambda sha: lists[sha]
+        result, run, posted = self.run_bundle(gh, [row("a.json", True), row("r1.json", False), row("b.json", True),
+                                                   row("r2.json", True)],
+                                              files=("a.json", "r1.json", "b.json", "r2.json"))
+        # no member runs every check: own and related ones only
+        self.assertEqual(gh.check_files.call_args.args[4:], (False, ["r1.json", "r2.json"]))
+        # 1's change reaches r1.json, which failed: it is tested alone; 3 passes on its related check alone
+        self.assertEqual(sorted(posted), [2, 3, 9])
+        self.assertIn("r2.json", posted[3])
+        self.assertNotIn("a.json", posted[3])
+
     def test_a_list_the_workflow_did_not_vouch_for_starts_nothing(self):
         gh = self.gh()
         result, run, posted = self.run_bundle(gh, [row("a.json", True)], vouched=False)
@@ -200,6 +228,109 @@ class TestBundleTest(StateDir):
         self.assertEqual(sorted(posted), [1, 9])
 
 
+class EarlyTest(StateDir):
+    """A member's result is posted as soon as its checks have run, not when the whole session ends; it names the
+    member's own place among the versions it is tested on; a member already reported is not tested again."""
+
+    def gh(self, reported=()):
+        gh = mock.Mock()
+        gh.already_reported.side_effect = lambda number, sha, version, login: number in reported
+        gh.failed_tests.return_value = []
+        gh.check_paths.side_effect = lambda number, folder: {1: [F + "a.json"], 2: [F + "b.json", F + "b2.json"],
+                                                              3: []}[number]
+        gh.related.side_effect = lambda sha: None if sha == W else {"checks": [], "every": False, "why": ""}
+        gh.pulls_to_test.return_value = [member(n, sha) for n, sha in ((1, A), (2, B), (3, W))]
+        gh.build_state.return_value = {"state": "success", "versions": ["27", "30"], "run": 1}
+        gh._pages.side_effect = lambda url: [{"filename": "archicad-addon/Sources/X.cpp"}]
+        gh.check_files.side_effect = lambda *a, **k: [Path(f) for f in ("main.json", "b2.json", "b.json", "a.json")]
+        return gh
+
+    def run_bundle(self, gh, rows, versions=None):
+        seen = {}
+
+        def session(ac, build, checks, control, done):
+            seen["order"] = [p.name for p in checks]
+            so_far = []
+            for x in rows:
+                so_far.append(x)
+                done(list(so_far), "2.2.2", "30 GER")
+                seen.setdefault("posted", []).append(sorted(c.args[0] for c in gh.comment.call_args_list))
+            return rows, "2.2.2", "30 GER"
+        with mock.patch.object(r, "bundle_vouched", return_value=True), \
+                mock.patch.object(r, "fetch_build", return_value=(Path("b.apx"), "")), \
+                mock.patch.object(r, "run_installed", side_effect=session) as run:
+            result = r.test_bundle(gh, CFG, bundle_pull(), r.bundle_manifest(CFG, bundle_pull()), AC30, "me", True,
+                                   place=(2, 2), versions=versions)
+        return result, run, seen, {c.args[0]: c.args[1] for c in gh.comment.call_args_list}
+
+    def test_members_in_turn_and_each_result_as_soon_as_its_checks_ran(self):
+        gh = self.gh()
+        rows = [row("a.json", True), row("b.json", True), row("b2.json", True), row("main.json", True)]
+        result, _, seen, posted = self.run_bundle(gh, rows)
+        # the fewest checks first, the member run with every check (3) last
+        self.assertEqual(seen["order"], ["a.json", "b.json", "b2.json", "main.json"])
+        self.assertEqual(seen["posted"], [[1], [1], [1, 2], [1, 2]])  # 3 and the combined result at the end
+        self.assertEqual(sorted(posted), [1, 2, 3, 9])
+        self.assertIn("passed for #1, #2, #3", result["text"])
+
+    def test_a_crash_in_one_members_check_keeps_the_others_results(self):
+        gh = self.gh()
+        rows = [row("a.json", True), row("b.json", False, "connection"), row("b.json", False, "crash"),
+                row("b2.json", True), row("main.json", True)]
+        _, _, _, posted = self.run_bundle(gh, rows)
+        self.assertEqual(sorted(posted), [1, 3, 9])
+
+    def test_each_member_names_its_own_place_and_none_from_a_version_it_is_not_tested_on(self):
+        gh = self.gh()
+        gh._pages.side_effect = lambda url: ([{"filename": F + "a.json"}] if "pulls/1/" in url
+                                             else [{"filename": "archicad-addon/Sources/X.cpp"}])
+        rows = [row("a.json", True), row("b.json", True), row("b2.json", True), row("main.json", True)]
+        _, _, _, posted = self.run_bundle(gh, rows, versions=["27", "30"])
+        # 1 changes only a check: one Archicad, the first, runs it; 2 and 3 on both, 30 being the second
+        self.assertEqual(sorted(posted), [2, 3, 9])
+        self.assertTrue(posted[2].splitlines()[0].endswith("(2 of 2 versions)"), posted[2].splitlines()[0])
+        _, _, _, posted = self.run_bundle(self.gh(), rows, versions=["30"])
+        self.assertTrue(posted[1].splitlines()[0].endswith("(1 of 1 versions)"), posted[1].splitlines()[0])
+
+    def test_only_the_checks_of_members_tested_on_this_version_run(self):
+        gh = self.gh()
+        gh.pulls_to_test.return_value = [member(1, A), member(2, B)]  # no member run with every check
+        gh._pages.side_effect = lambda url: ([{"filename": F + "a.json"}] if "pulls/1/" in url
+                                             else [{"filename": "archicad-addon/Sources/X.cpp"}])
+        _, _, seen, posted = self.run_bundle(gh, [row("b.json", True), row("b2.json", True)], versions=["27", "30"])
+        self.assertEqual(seen["order"], ["b.json", "b2.json"])  # 1 is tested on AC27 only
+        self.assertEqual(sorted(posted), [2, 9])
+
+    def test_a_member_whose_head_already_failed_is_not_tested_again(self):
+        gh = self.gh()
+        gh.failed_tests.side_effect = lambda sha: ["AC30"] if sha == A else []
+        _, _, seen, posted = self.run_bundle(gh, [row("b.json", True), row("b2.json", True), row("main.json", True)])
+        # 1 failed on AC30: its checks no longer go first (a.json runs only as member 3 runs every check)
+        self.assertEqual(seen["order"][:2], ["b.json", "b2.json"])
+        self.assertEqual(sorted(posted), [2, 3, 9])
+        gh = self.gh()
+        gh.failed_tests.return_value = ["AC29"]
+        result, run, _, posted = self.run_bundle(gh, [row("main.json", True)])
+        run.assert_not_called()
+        self.assertIn("every member already failed", result["text"])
+        gh = self.gh()
+        gh.failed_tests.return_value = ["AC29"]
+        with mock.patch.object(r, "bundle_vouched", return_value=True), \
+                mock.patch.object(r, "fetch_build", return_value=(Path("b.apx"), "")), \
+                mock.patch.object(r, "run_installed", return_value=([row("main.json", True)], "2.2.2", "30 GER")) as run:
+            r.test_bundle(gh, CFG, bundle_pull(), r.bundle_manifest(CFG, bundle_pull()), AC30, "me", True, retest=True)
+        run.assert_called_once()  # --retest tests it all the same
+
+    def test_a_member_already_reported_on_this_version_is_not_tested_again(self):
+        gh = self.gh(reported=(1, 2))
+        rows = [row("main.json", True)]
+        _, run, _, posted = self.run_bundle(gh, rows)
+        self.assertEqual(sorted(posted), [3, 9])
+        result, run, _, posted = self.run_bundle(self.gh(reported=(1, 2, 3)), rows)
+        run.assert_not_called()
+        self.assertIn("already has a result", result["text"])
+
+
 class PassTest(StateDir):
     def test_the_combined_build_goes_first_and_its_members_wait_for_it(self):
         pulls = [member(1, A), bundle_pull(), member(4, A)]
@@ -208,6 +339,8 @@ class PassTest(StateDir):
         gh.login.return_value = "me"
         gh.already_reported.return_value = False
         gh.build_state.return_value = {"state": "building", "versions": [], "run": 1}
+        gh.open_blockers.return_value = set()
+        gh.baseline_issue.return_value = None
         cfg = {"repo": "o/r", "archicads": [AC30]}
         with mock.patch.object(r, "get_token", return_value="t"), \
                 mock.patch.object(r, "GitHub", return_value=gh), \

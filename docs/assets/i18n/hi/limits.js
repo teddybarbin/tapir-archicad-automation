@@ -31,12 +31,28 @@
     'A camera with a name of its own, or an axonometric camera': 'अपने नाम वाला camera, या axonometric camera',
     'Name the Camera Set the camera is in. For an axonometric view, set the 3D window with <a href="../archicad-addon/#Set3DProjectionSettings">Set3DProjectionSettings</a>.':
         'जिस Camera Set में camera है, उसका नाम रखें। Axonometric view के लिए <a href="../archicad-addon/#Set3DProjectionSettings">Set3DProjectionSettings</a> से 3D window सेट करें।',
+    'Move a camera, or make it a two-point perspective':
+        'किसी कैमरे को हिलाना, या उसे दो-बिंदु परिप्रेक्ष्य बनाना',
+    'Place a new camera where it should be with <a href="../archicad-addon/#CreateCameras">CreateCameras</a> and delete the old one with <a href="../archicad-addon/#DeleteElements">DeleteElements</a>; set the two-point perspective in Archicad’s Camera Settings. <a href="../archicad-addon/#ModifyCameras">ModifyCameras</a> changes the height, view cone, roll angle, sun, pen and wait frames of a camera.':
+        '<a href="../archicad-addon/#CreateCameras">CreateCameras</a> से नया कैमरा सही जगह रखें और पुराने को <a href="../archicad-addon/#DeleteElements">DeleteElements</a> से हटाएँ; दो-बिंदु परिप्रेक्ष्य Archicad की Camera Settings में सेट करें। <a href="../archicad-addon/#ModifyCameras">ModifyCameras</a> कैमरे की ऊँचाई, व्यू कोन, रोल कोण, सूर्य, पेन और प्रतीक्षा फ़्रेम बदलता है।',
+    'Rename a Camera Set, or make another Camera Set the active one':
+        'किसी Camera Set का नाम बदलना, या किसी दूसरे Camera Set को सक्रिय बनाना',
+    'Rename it and make it active in Archicad. <a href="../archicad-addon/#CreateCameraSets">CreateCameraSets</a> names a new Camera Set and makes it the active one (<code>isActive</code>).':
+        'Archicad में उसका नाम बदलें और उसे सक्रिय करें। <a href="../archicad-addon/#CreateCameraSets">CreateCameraSets</a> नए Camera Set को नाम देता है और उसे सक्रिय बनाता है (<code>isActive</code>)।',
+    'Switch a mesh\'s cover fill to the fill of its surface material (Vectorial 3D Hatch)':
+        'मेश के कवर फ़िल को उसके सरफ़ेस मटेरियल के फ़िल (Vectorial 3D Hatch) पर बदलना',
+    'Read it as <code>floorFill.use3DHatching</code> with <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> and set it in the Mesh Settings dialog.':
+        'इसे <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> से <code>floorFill.use3DHatching</code> के रूप में पढ़ें और Mesh Settings डायलॉग में सेट करें।',
     'Remove one direction of a trim between two roofs or shells that trim each other':
         'एक-दूसरे को trim करने वाली दो roofs या shells के बीच trim की केवल एक दिशा हटाना',
     'Remove the trim with <a href="../archicad-addon/#RemoveElementTrims">RemoveElementTrims</a>, which removes both directions, then trim the other direction again with <a href="../archicad-addon/#TrimElements">TrimElements</a>.':
         '<a href="../archicad-addon/#RemoveElementTrims">RemoveElementTrims</a> से trim हटाएँ, जो दोनों दिशाएँ हटाता है, फिर दूसरी दिशा को <a href="../archicad-addon/#TrimElements">TrimElements</a> से दोबारा trim करें।',
     'Read which slab or stair edge a railing is linked to, or link a railing to one':
         'पढ़ना कि railing किस slab या stair के किनारे से जुड़ी है, या railing को किसी किनारे से जोड़ना',
+    'List the hidden top rail of a railing segment with the segment’s other components':
+        'Railing segment की छिपी हुई top rail को segment के बाकी components के साथ सूची में दिखाना',
+    'Keep the top rail’s id from <a href="../archicad-addon/#GetSubelementsOfHierarchicalElements">GetSubelementsOfHierarchicalElements</a> before hiding it: <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> and <a href="../archicad-addon/#ModifyRailings">ModifyRailings</a> still take that id.':
+        'Top rail को छिपाने से पहले <a href="../archicad-addon/#GetSubelementsOfHierarchicalElements">GetSubelementsOfHierarchicalElements</a> से उसकी id रख लें: <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> और <a href="../archicad-addon/#ModifyRailings">ModifyRailings</a> उस id को अब भी लेते हैं।',
     'Turn off the automatic story visibility of a railing, so the stories it is shown on can be set':
         'रेलिंग की स्वचालित स्टोरी दृश्यता बंद करना, ताकि वे स्टोरी तय की जा सकें जिन पर वह दिखती है',
     'Set the Floor Plan Display, Show Projection, uncut and overhead lines or the cut line type of a mesh':
@@ -60,6 +76,8 @@
     'Move the lines or the arc of an angle dimension': 'किसी angle dimension की lines या arc को खिसकाना',
     'Delete it and create it again with <a href="../archicad-addon/#CreateAngleDimensions">CreateAngleDimensions</a>.':
         'उसे हटाएँ और <a href="../archicad-addon/#CreateAngleDimensions">CreateAngleDimensions</a> से फिर से बनाएँ।',
+    'Give the texts of a level or radial dimension a leader line':
+        'किसी level या radial dimension के texts को leader line देना',
     'Change the Static dimension checkbox or the layered element options (total, core, reference line) of a linear dimension':
         'किसी linear dimension का Static dimension checkbox या layered element options (total, core, reference line) बदलना',
     'For a static dimension, give coordinates as its witness points in <a href="../archicad-addon/#CreateAssociativeDimensions">CreateAssociativeDimensions</a>; for an associative one, give elements. Change the layered element options in Archicad, in the Dimension Settings of the selected dimensions.':
@@ -79,6 +97,14 @@
         'किसी stair की बाईं और दाईं boundaries या walking line तय करना (अपनी outline, या flight के बीच से हटी walking line)',
     'Archicad lays them out from the baseline and the flight width: change the baseline with <a href="../archicad-addon/#RecreateStairs">RecreateStairs</a> or the flight width with <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a>. The walking line stays in the middle of the flight. <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> reads them.':
         'Archicad इन्हें baseline और flight width से बनाता है: baseline <a href="../archicad-addon/#RecreateStairs">RecreateStairs</a> से या flight width <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a> से बदलें। walking line flight के बीच में ही रहती है। <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> इन्हें पढ़ता है।',
+    'Show the stair numbering or the UP/DOWN text in the reflected ceiling plan display of a stair':
+        'सीढ़ी के रिफ्लेक्टेड सीलिंग प्लान प्रदर्शन में उसकी नंबरिंग या UP/DOWN टेक्स्ट दिखाना',
+    'Set them in the stair settings in Archicad. <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a> answers an error that names the setting Archicad kept and puts the stair back as it was, and <a href="../archicad-addon/#CreateStairs">CreateStairs</a> refuses such a new stair; the break line and the floor plan display are written.':
+        'इन्हें Archicad में सीढ़ी की सेटिंग में सेट करें। <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a> एक त्रुटि देता है जो उस सेटिंग का नाम बताती है जिसे Archicad ने नहीं बदला, और सीढ़ी को पहले जैसा कर देता है; ब्रेक लाइन और फ़्लोर प्लान प्रदर्शन लिखे जाते हैं। <a href="../archicad-addon/#CreateStairs">CreateStairs</a> ऐसी नई सीढ़ी को अस्वीकार करता है।',
+    'Turn off the finishes of a stair (finishVisible false)':
+        'सीढ़ी की फ़िनिश बंद करना (finishVisible false)',
+    'Hide the treads and risers of each part with visible false in treads and risers of <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a>; the stair keeps finishVisible true. <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a> with finishVisible false answers an error and puts the stair back as it was, and <a href="../archicad-addon/#CreateStairs">CreateStairs</a> refuses such a new stair.':
+        'हर भाग के ट्रेड और राइज़र को <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a> के treads और risers में visible false से छिपाएँ; सीढ़ी finishVisible true रखती है। finishVisible false के साथ <a href="../archicad-addon/#ModifyStairs">ModifyStairs</a> एक त्रुटि देता है और सीढ़ी को पहले जैसा कर देता है। <a href="../archicad-addon/#CreateStairs">CreateStairs</a> ऐसी नई सीढ़ी को अस्वीकार करता है।',
     'Set a label’s optimised position, “use text pen as uniform pen” of a symbol label, or a perpendicular text direction':
         'किसी label की optimised position, symbol label का “use text pen as uniform pen”, या perpendicular text direction सेट करना',
     'Set the text direction (parallel, horizontal, vertical or a custom angle) with textWay in <a href="../archicad-addon/#CreateLabels">CreateLabels</a> and <a href="../archicad-addon/#ModifyLabels">ModifyLabels</a>. When the symbol label’s library part has a parameter for the other two, set it with <a href="../archicad-addon/#SetGDLParametersOfElements">SetGDLParametersOfElements</a>; otherwise set them in the Label tool settings or a favorite, and create the labels with favoriteName.':
@@ -120,6 +146,10 @@
         'Dimension standard बनाना, बदलना या import करना (Options &gt; Project Preferences &gt; Dimensions)',
     'Read the dimension standards with <a href="../archicad-addon/#GetDimensionStandards">GetDimensionStandards</a> (from Archicad 27) and make them in Archicad by hand. A view takes an existing one by name with <a href="../archicad-addon/#SetViewSettings">SetViewSettings</a>.':
         'Dimension standards को <a href="../archicad-addon/#GetDimensionStandards">GetDimensionStandards</a> से पढ़ें (Archicad 27 से) और उन्हें Archicad में हाथ से बनाएँ। कोई view किसी मौजूदा standard को उसके नाम से <a href="../archicad-addon/#SetViewSettings">SetViewSettings</a> के ज़रिए लेता है।',
+    'Change the name, ID or settings of one segment of an Interior Elevation of several segments':
+        'कई segments वाले Interior Elevation के सिर्फ़ एक segment का नाम, ID या settings बदलना',
+    'Change the segment in Archicad\'s Interior Elevation Settings. <a href="../archicad-addon/#SetInteriorElevationsDetails">SetInteriorElevationsDetails</a> changes the segment of an Interior Elevation of one segment, and the settings of the Interior Elevation itself.':
+        'Segment को Archicad की Interior Elevation Settings में बदलें। <a href="../archicad-addon/#SetInteriorElevationsDetails">SetInteriorElevationsDetails</a> एक segment वाले Interior Elevation का segment, और Interior Elevation की अपनी settings बदलता है।',
     'Make a 3D style the current one': 'किसी 3D style को current style बनाना',
     'Give a view the 3D style with <a href="../archicad-addon/#SetViewSettings">SetViewSettings</a> (<code>d3styleName</code>) and open that view with <a href="../archicad-addon/#ChangeWindow">ChangeWindow</a> (<code>navigatorItemId</code>, from Archicad 27).':
         '<a href="../archicad-addon/#SetViewSettings">SetViewSettings</a> (<code>d3styleName</code>) से किसी view को वह 3D style दें और <a href="../archicad-addon/#ChangeWindow">ChangeWindow</a> (<code>navigatorItemId</code>, Archicad 27 से) से वह view खोलें।',
@@ -187,6 +217,10 @@
     'Add elements to a revision Change, or remove them from it': 'Revision Change में elements जोड़ना, या उसमें से हटाना',
     'Add them in Archicad’s Change Manager; <a href="../archicad-addon/#GetRevisionChangesOfElements">GetRevisionChangesOfElements</a> reads which Changes an element belongs to.':
         'इन्हें Archicad के Change Manager में जोड़ें; <a href="../archicad-addon/#GetRevisionChangesOfElements">GetRevisionChangesOfElements</a> पढ़ता है कि कोई element किन Changes से जुड़ा है।',
+    'Set the boundary pen of a Detail or Worksheet marker, or give it an Element ID':
+        'किसी Detail या Worksheet मार्कर का सीमा पेन सेट करना, या उसे Element ID देना',
+    'Set the pen in Archicad’s Detail or Worksheet Settings. <a href="../archicad-addon/#ModifyDetailMarkers">ModifyDetailMarkers</a> sets the marker symbol’s pen (<code>markerPenIndex</code>) and the reference ID (<code>id</code>).':
+        'पेन Archicad की Detail या Worksheet Settings में सेट करें। <a href="../archicad-addon/#ModifyDetailMarkers">ModifyDetailMarkers</a> मार्कर प्रतीक का पेन (<code>markerPenIndex</code>) और संदर्भ ID (<code>id</code>) सेट करता है।',
 
     // Library parts and GDL
     'Library parts and GDL': 'Library parts और GDL',
@@ -204,6 +238,10 @@
     'Read the text of the Session Report window': 'Session Report window का text पढ़ना',
     'Open the window for the user with <a href="../archicad-addon/#ChangeWindow">ChangeWindow</a> and windowType \'Report\' (from Archicad 26).':
         'User के लिए window को <a href="../archicad-addon/#ChangeWindow">ChangeWindow</a> और windowType \'Report\' से खोलें (Archicad 26 से)।',
+    'Close a window or tab of Archicad, such as a layout, section or worksheet':
+        'Archicad की कोई window या tab बंद करना, जैसे layout, section या worksheet',
+    'Close it in Archicad. A script can switch to another window with <a href="../archicad-addon/#ChangeWindow">ChangeWindow</a>; <a href="../archicad-addon/#CloseWindows">CloseWindows</a> says the window cannot be closed.':
+        'उसे Archicad में बंद करें। Script <a href="../archicad-addon/#ChangeWindow">ChangeWindow</a> से दूसरी window पर जा सकता है; <a href="../archicad-addon/#CloseWindows">CloseWindows</a> बताता है कि window बंद नहीं की जा सकती।',
     'Get the outcome of an Action Center check': 'Action Center check का नतीजा पाना',
     'Run the check with <a href="../archicad-addon/#RunActionCenterChecks">RunActionCenterChecks</a>; Archicad shows the Action Center when it found an issue. For the hotlink check, read the state of each source with <a href="../archicad-addon/#GetHotlinkSourceStatus">GetHotlinkSourceStatus</a> (from Archicad 27).':
         'Check को <a href="../archicad-addon/#RunActionCenterChecks">RunActionCenterChecks</a> से चलाएँ; कोई समस्या मिलने पर Archicad Action Center दिखाता है। Hotlink check के लिए, हर source की स्थिति <a href="../archicad-addon/#GetHotlinkSourceStatus">GetHotlinkSourceStatus</a> से पढ़ें (Archicad 27 से)।',
@@ -251,5 +289,17 @@
     'Read the voltage drop of an electrical circuit in volts or percent':
         'किसी electrical circuit का voltage drop volts या percent में पढ़ना',
     'Work it out yourself from the circuit\'s <code>demandLoad</code>, <code>voltage</code> and <code>estimatedCableLength</code> in <a href="../archicad-addon/#GetElectricalCircuits">GetElectricalCircuits</a> and the <code>crossSectionalArea</code> of its wiring type in <a href="../archicad-addon/#GetElectricalProjectSettings">GetElectricalProjectSettings</a>; for one phase about 2 × length × current (<code>demandLoad</code> / <code>voltage</code>) × 0.0175 / area volts for copper. The <code>voltageDrop</code> Archicad gives is not one.':
-        'इसे खुद निकालें: <a href="../archicad-addon/#GetElectricalCircuits">GetElectricalCircuits</a> से circuit का <code>demandLoad</code>, <code>voltage</code> और <code>estimatedCableLength</code>, और <a href="../archicad-addon/#GetElectricalProjectSettings">GetElectricalProjectSettings</a> से उसके wiring type का <code>crossSectionalArea</code> लें; single phase में copper के लिए लगभग 2 × length × current (<code>demandLoad</code> / <code>voltage</code>) × 0.0175 / area volts। Archicad जो <code>voltageDrop</code> देता है, वह voltage drop नहीं है।'
+        'इसे खुद निकालें: <a href="../archicad-addon/#GetElectricalCircuits">GetElectricalCircuits</a> से circuit का <code>demandLoad</code>, <code>voltage</code> और <code>estimatedCableLength</code>, और <a href="../archicad-addon/#GetElectricalProjectSettings">GetElectricalProjectSettings</a> से उसके wiring type का <code>crossSectionalArea</code> लें; single phase में copper के लिए लगभग 2 × length × current (<code>demandLoad</code> / <code>voltage</code>) × 0.0175 / area volts। Archicad जो <code>voltageDrop</code> देता है, वह voltage drop नहीं है।',
+    'Turn a straight or trapezoid wall into a polygonal one, or back':
+        'सीधी या ट्रेपेज़ॉइड दीवार को बहुभुज दीवार में बदलना, या वापस',
+    'Create the new wall with <a href="../archicad-addon/#CreateWalls">CreateWalls</a> (<code>geometryType</code> <code>Polygonal</code> and <code>polygonOutline</code>) and delete the old one with <a href="../archicad-addon/#DeleteElements">DeleteElements</a>. <a href="../archicad-addon/#ModifyWalls">ModifyWalls</a> changes the outline of a wall that is already polygonal.':
+        'नई दीवार <a href="../archicad-addon/#CreateWalls">CreateWalls</a> (<code>geometryType</code> <code>Polygonal</code> और <code>polygonOutline</code>) से बनाएँ और पुरानी को <a href="../archicad-addon/#DeleteElements">DeleteElements</a> से हटाएँ। जो दीवार पहले से बहुभुज है, उसकी रूपरेखा <a href="../archicad-addon/#ModifyWalls">ModifyWalls</a> बदलता है।',
+    'Give a curtain wall panel class whose panels are library part objects an outer, inner or edge surface':
+        'ऐसी कर्टन वॉल पैनल क्लास को बाहरी, भीतरी या किनारे की सतह देना जिसके पैनल लाइब्रेरी पार्ट ऑब्जेक्ट हैं',
+    'Set the surfaces in the curtain wall panel settings in Archicad. <a href="../archicad-addon/#ModifyCurtainWallClasses">ModifyCurtainWallClasses</a> answers an error that names the surface Archicad did not keep and puts the curtain wall back as it was; <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> tells such a class by its <code>hasLibraryPart</code>.':
+        'Archicad में कर्टन वॉल की पैनल सेटिंग्स में सतहें सेट करें। <a href="../archicad-addon/#ModifyCurtainWallClasses">ModifyCurtainWallClasses</a> एक त्रुटि देता है जो उस सतह का नाम बताती है जिसे Archicad ने नहीं रखा, और कर्टन वॉल को पहले जैसा कर देता है; <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> ऐसी क्लास को उसके <code>hasLibraryPart</code> से पहचानता है।',
+    'Change the pen, font, size, text size or visibility of an Interior Elevation\'s common marker':
+        'किसी इंटीरियर एलिवेशन के कॉमन मार्कर का पेन, फ़ॉन्ट, आकार, टेक्स्ट आकार या दृश्यता बदलना',
+    'Set them in Archicad\'s Interior Elevation Settings. <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> reads them; <a href="../archicad-addon/#SetInteriorElevationsDetails">SetInteriorElevationsDetails</a> refuses a change of them and puts the Interior Elevation back as it was.':
+        'इन्हें Archicad में इंटीरियर एलिवेशन सेटिंग्स में सेट करें। <a href="../archicad-addon/#GetDetailsOfElements">GetDetailsOfElements</a> इन्हें पढ़ता है; <a href="../archicad-addon/#SetInteriorElevationsDetails">SetInteriorElevationsDetails</a> इनका बदलाव अस्वीकार करता है और इंटीरियर एलिवेशन को पहले जैसा कर देता है।',
 });

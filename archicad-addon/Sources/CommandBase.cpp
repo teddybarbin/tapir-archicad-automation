@@ -3,11 +3,13 @@
 #include "SchemaDefinitions.hpp"
 #include "MigrationHelper.hpp"
 #include "FileSystem.hpp"
+#include "MissingIndices.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <ctime>
 #include <string>
+#include <cstring>
 #include <functional>
 
 constexpr double EPS = 0.001;
@@ -674,6 +676,32 @@ API_ZoneRelID ZoneRelFromString (const GS::UniString& str, API_ZoneRelID default
     return defaultValue;
 }
 
+// True for a zone relation ZoneRelFromString knows in this Archicad version (SubtractFromZone from
+// Archicad 27 on), so a command can refuse the others instead of writing the default.
+bool IsKnownZoneRel (const GS::UniString& str)
+{
+    if (str == "Boundary" || str == "ReduceArea" || str == "None") {
+        return true;
+    }
+#ifdef ServerMainVers_2700
+    return str == "SubtractFromZone";
+#else
+    return false;
+#endif
+}
+
+// The boundary frame position of a curtain wall (API_CurtainWallType::boundaryFramePosition), under the
+// names of the CurtainWallBoundaryFramePosition definition; nothing for APICW_Boundary_Unknown.
+GS::Optional<GS::UniString> CWBoundaryFramePositionToString (API_CWBoundaryFramePosID position)
+{
+    switch (position) {
+        case APICW_Boundary_OutSide: return GS::UniString ("Outside");
+        case APICW_Boundary_Center:  return GS::UniString ("Center");
+        case APICW_Boundary_Inside:  return GS::UniString ("Inside");
+        default:                     return {};
+    }
+}
+
 GS::ObjectState CreateStoryVisibilityObjectState (const API_StoryVisibility& visibility)
 {
     return GS::ObjectState (
@@ -951,6 +979,36 @@ bool HatchFillCategoryFromString (const GS::UniString& str, short& determination
     if (str == "Cut")      { determination = APIHatch_CutFills;      return true; }
     if (str == "Cover")    { determination = APIHatch_CoverFills;    return true; }
     return false;
+}
+
+GS::UniString LineCategoryToString (short determination)
+{
+    switch (determination) {
+        case APILine_DetContourLine: return "Cut";
+        case APILine_DetInnerLine:   return "SkinSeparator";
+        case APILine_DetOrigin:
+        default:                     return "Drafting";
+    }
+}
+
+bool LineCategoryFromString (const GS::UniString& str, short& determination)
+{
+    if (str == "Drafting")      { determination = APILine_DetOrigin;      return true; }
+    if (str == "Cut")          { determination = APILine_DetContourLine; return true; }
+    if (str == "SkinSeparator") { determination = APILine_DetInnerLine;   return true; }
+    return false;
+}
+
+short GetLineFamilyDetermination (const API_Element& elem)
+{
+    switch (GetElemTypeId (elem.header)) {
+        case API_LineID:     return elem.line.determination;
+        case API_PolyLineID: return elem.polyLine.determination;
+        case API_ArcID:
+        case API_CircleID:   return elem.arc.determination;
+        case API_SplineID:   return elem.spline.determination;
+        default:             return APILine_DetOrigin;
+    }
 }
 
 GS::UniString DrawingNameTypeToString (API_NameTypeValues nameType)
@@ -1774,6 +1832,70 @@ void SetLineArrowsMask (const LineArrows& maskArrows)
 #endif
 }
 
+GS::UniString PutElementBack (const API_Element& original, const API_Element& mask,
+                              const API_ElementMemo* originalMemo, UInt64 memoMask,
+                              const ElementCompare& compare, const ElementMemoCompare& compareMemo)
+{
+    API_Element restored = original;
+    API_ElementMemo memoCopy = {};
+    if (originalMemo != nullptr) {
+        memoCopy = *originalMemo;
+    }
+    GSErrCode err = ACAPI_Element_Change (&restored, const_cast<API_Element*> (&mask),
+                                          originalMemo != nullptr ? &memoCopy : nullptr,
+                                          originalMemo != nullptr ? memoMask : 0, true);
+    if (err != NoError) {
+        return GS::UniString::Printf ("Archicad refused to put it back (error %d)", static_cast<int> (err));
+    }
+    API_Element readBack = {};
+    readBack.header.guid = original.header.guid;
+    err = ACAPI_Element_Get (&readBack);
+    if (err != NoError) {
+        return GS::UniString::Printf ("it could not be read back after it was put back (error %d)", static_cast<int> (err));
+    }
+    GS::UniString differs;
+    if (readBack.header.layer != original.header.layer) {
+        differs += "layer";
+    }
+    if (readBack.header.floorInd != original.header.floorInd) {
+        differs += differs.IsEmpty () ? "story" : ", story";
+    }
+    if (compare != nullptr) {
+        const GS::UniString fields = compare (original, readBack);
+        if (!fields.IsEmpty ()) {
+            differs += differs.IsEmpty () ? fields : ", " + fields;
+        }
+    }
+    if (originalMemo != nullptr && memoMask != 0 && compareMemo != nullptr) {
+        API_ElementMemo memoBack = {};
+        err = ACAPI_Element_GetMemo (original.header.guid, &memoBack, memoMask);
+        if (err != NoError) {
+            ACAPI_DisposeElemMemoHdls (&memoBack);
+            return GS::UniString::Printf ("its memo could not be read back after it was put back (error %d)", static_cast<int> (err));
+        }
+        const GS::UniString memoFields = compareMemo (*originalMemo, memoBack);
+        ACAPI_DisposeElemMemoHdls (&memoBack);
+        if (!memoFields.IsEmpty ()) {
+            differs += differs.IsEmpty () ? memoFields : ", " + memoFields;
+        }
+    }
+    if (!differs.IsEmpty ()) {
+        return "it read back different from before after it was put back (" + differs + ")";
+    }
+    return {};
+}
+
+GS::UniString CompareTypeBytes (const API_Element& before, const API_Element& after, size_t typeSize)
+{
+    const size_t headSize = sizeof (API_Elem_Head);
+    if (typeSize <= headSize) {
+        return {};
+    }
+    return std::memcmp (reinterpret_cast<const char*> (&after) + headSize,
+                        reinterpret_cast<const char*> (&before) + headSize, typeSize - headSize) == 0
+        ? GS::UniString () : GS::UniString ("its settings");
+}
+
 GS::UniString GetElementTypeNonLocalizedName (API_ElemTypeID typeID)
 {
     switch (typeID) {
@@ -2452,6 +2574,19 @@ void OpenDatabasesIfNeverOpened (const GS::Array<API_Guid>& databaseIds)
     }
 }
 
+bool ChangeToScannedDatabase (const API_DatabaseInfo& database, GS::Array<GS::UniString>& warnings)
+{
+    API_DatabaseInfo current = database;
+    const GSErrCode err = ACAPI_Database_ChangeCurrentDatabase (&current);
+    if (err == NoError) {
+        return true;
+    }
+    if (err != APIERR_BADDATABASE) {
+        warnings.Push (GS::UniString::Printf ("The view or layout database '%T' could not be opened (error %d), so its elements were not checked.", GS::UniString (database.name).ToPrintf (), (int) err));
+    }
+    return false;
+}
+
 bool LoadElementHeaderByGuid (const API_Guid& elementGuid, API_Elem_Head& elementHeader)
 {
     elementHeader = {};
@@ -2485,6 +2620,32 @@ GSErrCode GetLayerChangeError (const API_AttributeIndex& layer, GS::UniString& r
         return APIERR_HIDDENLAY;
     }
     return NoError;
+}
+
+GS::Optional<GS::ObjectState> GetMissingDefaultLayerError (const API_Elem_Head& header, const GS::ObjectState* item, bool takesLayerIndex)
+{
+    Int32 requestedLayer = 0;
+    if (takesLayerIndex && item != nullptr && item->Get ("layerIndex", requestedLayer) && requestedLayer > 0) {
+        return GS::NoValue;
+    }
+    // Layer 0 is no layer: some defaults leave it so (windows and doors before they are placed),
+    // and Archicad then picks the layer itself, as it did before #3738.
+    const Int32 layer = GetAttributeIndex (header.layer);
+    if (layer == 0 || AttributeIndexExists (API_LayerID, layer)) {
+        return GS::NoValue;
+    }
+    const GS::UniString typeName = GetElementTypeNonLocalizedName (GetElemTypeId (header));
+    GS::UniString favoriteName;
+    const bool hasFavorite = item != nullptr && item->Get ("favoriteName", favoriteName) && !favoriteName.IsEmpty ();
+    const GS::UniString source = hasFavorite ? "the favorite '" + favoriteName + "'" : "the " + typeName + " tool defaults";
+    GS::UniString message = "Failed to create new " + typeName + GS::UniString::Printf (": its layer %d (header.layer, from ", static_cast<int> (layer)) +
+        source + ") is not in this project, so it was not created.";
+    if (takesLayerIndex) {
+        message += " Pass layerIndex to place it on a layer of the project.";
+    } else {
+        message += " Put " + source + " on a layer of the project (SetLayerOfElementDefaults for the tool defaults).";
+    }
+    return CreateErrorResponse (APIERR_BADINDEX, message);
 }
 
 
@@ -2730,6 +2891,49 @@ GSErrCode GetSolidElementLinksOfElement (const API_Guid& elemGuid, SolidElementL
         }
     }
     return NoError;
+}
+
+ModelDatabaseScope::ModelDatabaseScope ()
+{
+    API_DatabaseInfo currentDatabase = {};
+    if (ACAPI_Database_GetCurrentDatabase (&currentDatabase) == NoError &&
+        currentDatabase.typeID != APIWind_3DModelID)
+    {
+        error = SwitchCurrentDatabaseToFloorPlan (previousDatabase, switched);
+    }
+}
+
+ModelDatabaseScope::~ModelDatabaseScope ()
+{
+    if (switched) {
+        ACAPI_Database_ChangeCurrentDatabase (&previousDatabase);
+    }
+}
+
+// Whether the element is in the floor plan database (model elements and the 2D elements drawn
+// on the floor plan). False when its database cannot be determined.
+bool IsElementInFloorPlanDatabase (const API_Guid& elemGuid)
+{
+    API_DatabaseInfo elemDb = {};
+    if (ACAPI_Database_GetContainingDatabase (&elemGuid, &elemDb) != NoError) {
+        return false;
+    }
+    if (ACAPI_Window_GetDatabaseInfo (&elemDb) != NoError) {
+        return false;
+    }
+    return elemDb.typeID == APIWind_FloorPlanID;
+}
+
+GSErrCode MoveElement (const API_Guid& elemGuid, const API_Vector3D& moveVector, bool withCopy)
+{
+    GS::Array<API_Neig> elementsToEdit = { API_Neig (elemGuid) };
+
+    API_EditPars editPars = {};
+    editPars.typeID = APIEdit_Drag;
+    editPars.endC = moveVector;
+    editPars.withDelete = !withCopy;
+
+    return ACAPI_Element_Edit (&elementsToEdit, editPars);
 }
 
 // The name of every story by its index.

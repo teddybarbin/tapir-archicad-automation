@@ -7,6 +7,10 @@
 #   EXCLUDE  pull request numbers not to merge (the PR Smasher's leave_out)
 #   PR_LIST  a file to write the open pull requests' numbers, titles,
 #            authors and branches to, for the run's summary
+#   GUARDRAILS  tools/check_guardrails.py of the workflow's own commit
+#            (default: that path under the working directory)
+#   BOT_AUTO_MERGE_MAX_PER_DAY  the most bot pull requests merged in a
+#            day (UTC; default 10)
 # Each pull request's lines are a ::group::PR #<n> of the output; its
 # outcome is its last line that starts with "skip:", "would merge:" or
 # "merged at" (auto_merge_summary.py reads them so).
@@ -117,6 +121,52 @@ if [ -z "$pages" ]; then
   exit 1
 fi
 prs=$(jq '[.[].data.repository.pullRequests.nodes[]]' <<<"$pages")
+
+# Whether a bot pull request changes the expectations of a check that main
+# already has: each such file against its copy at the merge base, by
+# tools/check_guardrails.py --any-change (a row changed or removed, a new
+# expectAny or gate, a removed step, a deleted file; new rows are fine).
+# Prints one line per finding; fails when it cannot tell, which skips the
+# pull request (fail closed). A new check file is not compared.
+GUARDRAILS=${GUARDRAILS:-tools/check_guardrails.py}
+changed_check_expectations () {
+  local pr=$1 head=$2 base files dir status name prev out rc
+  [ -f "$GUARDRAILS" ] || return 1
+  base=$(gh api "repos/$REPO/compare/main...$head" --jq '.merge_base_commit.sha') || return 1
+  files=$(gh api --paginate "repos/$REPO/pulls/$pr/files?per_page=100" \
+    --jq '.[] | select(.status != "added") | (.previous_filename // .filename) as $old
+          | select($old | test("^archicad-addon/Test/checks/[^/]+\.json$"))
+          | [.status, .filename, $old] | @tsv') || return 1
+  dir=$(mktemp -d)
+  while IFS=$'\t' read -r status name prev; do
+    [ -n "$name" ] || continue
+    gh api -H 'Accept: application/vnd.github.raw' "repos/$REPO/contents/$prev?ref=$base" > "$dir/base.json" || { rm -rf "$dir"; return 1; }
+    rm -f "$dir/head.json"
+    if [ "$status" != "removed" ]; then
+      gh api -H 'Accept: application/vnd.github.raw' "repos/$REPO/contents/$name?ref=$head" > "$dir/head.json" || { rm -rf "$dir"; return 1; }
+    fi
+    rc=0
+    out=$(python3 -I "$GUARDRAILS" --compare "$dir/base.json" "$dir/head.json" --any-change) || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      grep '^::error::' <<<"$out" | sed "s|^::error::$dir/head.json|$name|" || echo "$name: could not be compared"
+    fi
+  done <<<"$files"
+  rm -rf "$dir"
+}
+
+# The daily cap on merged bot pull requests (BOT_AUTO_MERGE_MAX_PER_DAY,
+# default 10): today's merges (UTC) of the bot's pull requests, counted once
+# here and by this pass's own merges. Neither a release fix nor the PR
+# Smasher (a person's decision) is held by it; both count. A failed count
+# holds every bot merge of this run (fail closed).
+capDay=${BOT_AUTO_MERGE_MAX_PER_DAY:-10}
+case "$capDay" in ''|*[!0-9]*) capDay=10 ;; esac
+if ! botMergedToday=$(gh api -X GET search/issues \
+     -f q="repo:$REPO is:pr is:merged author:app/github-actions merged:>=$(date -u +%F)" --jq '.total_count'); then
+  echo "::warning::could not count today's merged bot pull requests: no bot pull request is merged by this run"
+  botMergedToday=$capDay
+fi
+echo "daily-cap: $botMergedToday of $capDay bot pull requests merged today (UTC)"
 echo "$(jq length <<<"$prs") open pull requests read in $(jq length <<<"$pages") quer$( [ "$(jq length <<<"$pages")" = 1 ] && echo y || echo ies), costing $(jq '[.[].data.rateLimit.cost] | add' <<<"$pages") GraphQL points ($(jq '.[-1].data.rateLimit.remaining' <<<"$pages") left this hour)."
 
 if [ -n "${PR_LIST:-}" ]; then
@@ -132,6 +182,9 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
   echo "::group::PR #$pr"
   releaseFix=false
   passedTests=""
+  firstPass=""
+  placedPass=0
+  waitingTesters=""
   pj=$(jq -c --argjson n "$pr" 'first(.[] | select(.number == $n))' <<<"$prs")
   case "$EXCLUDE" in
     *" $pr "*) echo "skip: left out by the person who started the run"; echo "::endgroup::"; continue ;;
@@ -146,6 +199,15 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
   headName=$(jq -r '.headRefName' <<<"$pj")
   fromFork=$(jq -r '.isCrossRepository' <<<"$pj")
   body=$(jq -r '.body // ""' <<<"$pj")
+  # A person's pull request labelled needs-test or needs-try (a person with
+  # write access set it: the runners test it, see below) is merged like the
+  # issue bot's: once a trusted tester tried its head, whoever wrote it.
+  labelTest=$(jq -r '[.labels.nodes[].name] | index("needs-test") != null' <<<"$pj")
+  labelTry=$(jq -r '[.labels.nodes[].name] | index("needs-try") != null' <<<"$pj")
+  personTested=false
+  if [ "$isBot" != "true" ] && { [ "$labelTest" = "true" ] || [ "$labelTry" = "true" ]; }; then
+    personTested=true
+  fi
 
   if [ "$draft" != "false" ]; then
     echo "skip: not an open, ready pull request (draft=$draft)"
@@ -188,6 +250,19 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
                                            checkSuite: {workflowRun: {workflow: {name: $wf}}}}]' <<<"$pj")
   fi
   contexts=$(jq -c -n --argjson a "$runs" --argjson b "$statuses" '$a + $b')
+  # The international Archicad decides (CLAUDE.md, "Checks: never weaken to
+  # pass"): a failure in another language's Archicad ("FAIL 3/5 GER, tested
+  # by ...") is a language or template issue. It is shown here and left to
+  # the review, and neither blocks the merge nor counts; an older failure
+  # that names no language still blocks.
+  otherLanguage='(.__typename == "StatusContext" and (.context | startswith("archicad-test/"))
+                  and (.state == "FAILURE" or .state == "ERROR")
+                  and ((.description // "") | test("^FAIL [0-9]+/[0-9]+ [A-Z]{2,8}, ") and (test("^FAIL [0-9]+/[0-9]+ INT, ") | not)))'
+  informative=$(jq -r "[.[] | select($otherLanguage) | .context + \" (\" + .description + \")\"] | join(\"; \")" <<<"$contexts")
+  if [ -n "$informative" ]; then
+    echo "informative only, failed in another language's Archicad than INT: $informative"
+    contexts=$(jq -c "[.[] | select($otherLanguage | not)]" <<<"$contexts")
+  fi
 
   # Gate 1: the author must have write access - or it is the issue
   # bot's own pull request and clears the bot gates (see the header).
@@ -212,7 +287,11 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
       echo "skip: a bot pull request from another repository"
       echo "::endgroup::"; continue
     fi
+  fi
 
+  # The issue bot's pull requests, and a person's labelled needs-test or
+  # needs-try: the gates of a tested change.
+  if [ "$isBot" = "true" ] || [ "$personTested" = "true" ]; then
     # The builds ran on this head commit (checks of a dispatch run
     # attach to the commit, so gate 2 alone would pass a pull request
     # whose builds were never started).
@@ -245,13 +324,33 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
       echo "skip: the Archicad test failed on $headOid: $failedTests"
       echo "::endgroup::"; continue
     fi
-    # A trusted tester's community test passed on this head (and none
-    # failed, above): it has been tried in Archicad, which is what a
-    # bot pull request waits for (below). Only archicad_test_status.yml
-    # writes that description ending (see its header); anyone else's
-    # pass counts for nothing, as anyone can post one.
-    passedTests=$(jq -r '[.[] | select(.__typename == "StatusContext" and (.context | startswith("archicad-test/"))
-                         and .state == "SUCCESS" and ((.description // "") | endswith(", trusted tester"))) | .context] | join(" ")' <<<"$contexts")
+    # A trusted tester's community test passed on this head in the
+    # international (INT) Archicad (and none failed, above): it has been
+    # tried in Archicad, which is what a bot pull request waits for
+    # (below). Only archicad_test_status.yml writes that description
+    # ("PASS 5/5 INT, tested by ..., trusted tester"; see its header);
+    # anyone else's pass counts for nothing, as anyone can post one, and
+    # a pass in another language's Archicad, or one that names no
+    # language, counts for nothing either.
+    intPass='.__typename == "StatusContext" and (.context | startswith("archicad-test/")) and .state == "SUCCESS"
+             and ((.description // "") | test("^PASS [0-9]+/[0-9]+ INT, ") and endswith(", trusted tester"))'
+    passedTests=$(jq -r "[.[] | select($intPass) | .context] | join(\" \")" <<<"$contexts")
+    # When the first of those passes was recorded: a tester's runner posts
+    # one result per Archicad version, one after the other, so the merge
+    # waits BOT_TEST_SETTLE_MINUTES after it for the others (below).
+    firstPass=$(jq -r "[.[] | select($intPass) | .createdAt // empty] | min // \"\"" <<<"$contexts")
+    # Where each trusted pass stands in its tester's pass: the runner ends its
+    # result with "(2 of 5 versions)", which archicad_test_status.yml writes
+    # as "tested by <login>, version 2 of 5" into the description. A tester
+    # whose runner said where it stands but has not posted its last version
+    # is still testing the others (each version of a combined build takes
+    # about 40 minutes), so the merge waits for that tester's last version.
+    placed=$(jq -c '[.[] | select(.__typename == "StatusContext" and (.context | startswith("archicad-test/"))
+                    and .state == "SUCCESS") | (.description // "") | select(test("^PASS [0-9]+/[0-9]+ INT, "))
+                    | capture("tested by (?<who>[^,]+), version (?<k>[0-9]+) of (?<m>[0-9]+), trusted tester$")]' <<<"$contexts")
+    placedPass=$(jq -r 'length' <<<"$placed")
+    waitingTesters=$(jq -r 'group_by(.who) | map(select(all(.[]; .k != .m)) | .[0].who
+                            + " (" + (map(.k) | sort | join(", ")) + " of " + .[0].m + ")") | join(", ")' <<<"$placed")
   fi
 
   # Gate 2: every check has to have passed. Pending, failing or
@@ -288,11 +387,15 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
 
   # From here on each gate costs a call, so only pull requests that
   # passed everything above get this far.
-  if [ "$isBot" = "true" ]; then
+  if [ "$isBot" = "true" ] || [ "$personTested" = "true" ]; then
     # Only tested changes go out: a bot pull request is merged once a
     # trusted tester tried its head in Archicad, never because time
     # passed - except a change to the website and docs alone, which
-    # nothing runs in Archicad. What it needs:
+    # nothing runs in Archicad. A person's pull request gets here only
+    # labelled needs-test or needs-try, and its labels alone say what it
+    # needs (the runners test only what is labelled): a trusted tester's
+    # pass for needs-test, a try that works for needs-try. What a bot
+    # pull request needs:
     #   - a release fix (see the header): nothing more. Its build failed
     #     the release, the green build is its test, and the release
     #     waits on it;
@@ -306,9 +409,11 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
     #   - a change to the add-on's code (archicad-addon/Sources/) or to a
     #     check in archicad-addon/Test/checks/: a trusted tester's
     #     community test of the head passed. The steward labels both
-    #     needs-test; the runners run the pull request's own checks, or
-    #     every check when it has none, so a change no check names is
-    #     still run against all of them;
+    #     needs-test; the runners run the pull request's own checks and
+    #     those of the commands its change reaches (every check on a new
+    #     Archicad version, or when no check reaches the change); a fix
+    #     of an open test-blocker issue on its first trusted pass, the
+    #     others once the tester's last version is in;
     #   - one labelled needs-try (a dialog, the palette, a menu, which no
     #     check reaches; the steward labels a change to builtin-scripts/
     #     and a pull request with a "## Try it in Archicad" section): a
@@ -325,6 +430,22 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
       echo "skip: could not read the diff"
       echo "::endgroup::"; continue
     fi
+    # A bot pull request that changes the expectations of an existing check
+    # needs a person, whatever else it passed (the PR Smasher and a release
+    # fix too): a check made to pass proves nothing (CLAUDE.md, "Checks:
+    # never weaken to pass").
+    if [ "$isBot" = "true" ] && grep -qE '^archicad-addon/Test/checks/[^/]+\.json$' <<<"$testedFiles"; then
+      if ! changedChecks=$(changed_check_expectations "$pr" "$headOid"); then
+        echo "skip: could not compare its check files with main's - a person merges it"
+        echo "::endgroup::"; continue
+      fi
+      if [ -n "$changedChecks" ]; then
+        echo "skip: it changes the expectations of an existing check - a person merges it:"
+        printf '%s
+' "$changedChecks" | head -n 5 | sed 's/^/    /'
+        echo "::endgroup::"; continue
+      fi
+    fi
     hasCheck=false changesAddOn=false docsOnly=true needsTry=false
     if grep -qE '^archicad-addon/Test/checks/[^/]+\.json$' <<<"$testedFiles"; then
       hasCheck=true
@@ -339,7 +460,13 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
        || grep -qE '^builtin-scripts/' <<<"$testedFiles"; then
       needsTry=true
     fi
-    if [ "${RELEASE_FIX:-}" != "false" ]; then
+    if [ "$personTested" = "true" ]; then
+      # Its labels say which test it needs; a change to builtin-scripts/,
+      # which no check runs, still needs a try by hand, as for the bot.
+      hasCheck=$labelTest changesAddOn=false
+      [ "$labelTry" = "true" ] && needsTry=true
+    fi
+    if [ "$isBot" = "true" ] && [ "${RELEASE_FIX:-}" != "false" ]; then
       fixes=$(printf '%s\n' "$body" \
         | grep -oE '(Fixes|Closes|Resolves) #[0-9]+' | head -n 1 | grep -oE '[0-9]+' || true)
       case "$headName" in
@@ -400,9 +527,11 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
       re='^tapir-try: AC[0-9]{2} ([A-Za-z_-]{2,8} )?(WORKS|PROBLEM) build ([0-9a-f]{7,40})( |$)'
       while IFS=$'\t' read -r login association line; do
         [[ "$line" =~ $re ]] || continue
-        verdict=${BASH_REMATCH[2]}; sha=${BASH_REMATCH[3]}
+        language=${BASH_REMATCH[1]% }; verdict=${BASH_REMATCH[2]}; sha=${BASH_REMATCH[3]}
         case "$headOid" in "$sha"*) ;; *) continue ;; esac
         if [ "$verdict" = "PROBLEM" ]; then problemBy+=" $login"; continue; fi
+        # Only a try in the international Archicad works for the merge.
+        [ "${language^^}" = "INT" ] || continue
         trusted=false
         case "$association" in OWNER|MEMBER|COLLABORATOR) trusted=true ;; esac
         for tester in ${testers//,/ }; do
@@ -419,19 +548,91 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
     tested=""
     if [ "$releaseFix" = "true" ]; then
       tested="release fix"
-    elif [ "${PR_SMASHER:-}" = "true" ]; then
+    elif [ "$isBot" = "true" ] && [ "${PR_SMASHER:-}" = "true" ]; then
       tested="the PR Smasher, started by a person"
       echo "the PR Smasher: merged without a test in Archicad if it is otherwise ready"
     elif [ "$hasCheck" = "true" ] || [ "$changesAddOn" = "true" ] || [ "$needsTry" = "true" ]; then
       if { [ "$hasCheck" = "true" ] || [ "$changesAddOn" = "true" ]; } && [ -z "$passedTests" ]; then
-        echo "skip: waiting for a trusted tester's community test of $headOid (it changes the add-on or a check)"
+        if [ "$personTested" = "true" ]; then
+          echo "skip: waiting for a trusted tester's community test of $headOid (labelled needs-test)"
+        else
+          echo "skip: waiting for a trusted tester's community test of $headOid (it changes the add-on or a check)"
+        fi
         echo "::endgroup::"; continue
+      fi
+      # The first version's pass is not the tester's last word: the runner
+      # tests its other Archicad versions next, and a failure there blocks
+      # (gate 1). #3783 merged on AC27's pass while AC25 and AC26 were still
+      # being tested. A runner that says where each result stands in its pass
+      # ("version 2 of 5") is waited for until it posted its last version (at
+      # most BOT_TEST_LAST_VERSION_HOURS, default 6, after the first trusted
+      # pass, for a runner that stopped partway); archicad_test_status.yml
+      # starts this workflow after that last version. A runner that does not
+      # say it gets BOT_TEST_SETTLE_MINUTES (default 10) after the first
+      # trusted pass, and archicad_test_status.yml starts this workflow then.
+      # A fix of an open test-blocker issue (the issue named by its claude/issue-<n>-
+      # branch carries the label) is merged on its first trusted pass on a version
+      # the issue fails on, without waiting for the tester's other versions: what
+      # fails on main holds every other pull request's test, and the runner tests
+      # such a fix only on those versions (target_versions in the runner). The
+      # versions are read as the runner reads them (failing_versions): those the
+      # title names, else those of the body's first line of text; an issue that
+      # names none takes a pass on any version.
+      blockerFix=""
+      if [ -n "$passedTests" ] && [[ "$headName" =~ ^claude/issue-([0-9]+)- ]]; then
+        blocker=${BASH_REMATCH[1]}
+        failsIn=$(gh api "repos/$REPO/issues/$blocker" --jq 'select(.state == "open" and .pull_request == null and ([.labels[].name] | index("test-blocker")))
+                   | [(.title // "") | scan("(?i)\\b(?:AC|Archicad[ \\t]?)([0-9]{2})\\b") | .[0]] as $title
+                   | (if ($title | length) > 0 then $title
+                      else [(.body // "") | split("\n") | map(select(test("\\S") and (test("^\\s*<!--") | not)))
+                            | (.[0] // "") | scan("(?i)\\b(?:AC|Archicad[ \\t]?)([0-9]{2})\\b") | .[0]] end)
+                   | "versions:" + (unique | join(" "))' 2>/dev/null || true)
+        case "$failsIn" in
+          versions:*)
+            failsIn=${failsIn#versions:}
+            if [ -z "$failsIn" ]; then
+              blockerFix=$blocker
+            else
+              for v in $failsIn; do
+                if grep -qw "archicad-test/AC$v" <<<"$passedTests"; then blockerFix=$blocker; fi
+              done
+              if [ -z "$blockerFix" ]; then
+                echo "it fixes the open test-blocker issue #$blocker, which fails in AC${failsIn// /, AC}: no trusted pass there yet, so it waits as the others do"
+              fi
+            fi
+            ;;
+        esac
+      fi
+      if [ -n "$passedTests" ] && [ -n "$firstPass" ] && [ -n "$blockerFix" ]; then
+        echo "it fixes the open test-blocker issue #$blockerFix: merged on its first trusted pass where it fails, without waiting for the tester's other versions"
+      elif [ -n "$passedTests" ] && [ -n "$firstPass" ]; then
+        if [ -n "$waitingTesters" ]; then
+          cap=${BOT_TEST_LAST_VERSION_HOURS:-6}
+          case "$cap" in ''|*[!0-9]*) cap=6 ;; esac
+          wait=$(( cap * 3600 ))
+          why="until the last Archicad version of $waitingTesters is in"
+        elif [ "$(wc -w <<<"$passedTests")" -gt "${placedPass:-0}" ]; then
+          # a trusted pass without a place: an older runner's, whose other
+          # versions may still come
+          settle=${BOT_TEST_SETTLE_MINUTES:-10}
+          case "$settle" in ''|*[!0-9]*) settle=10 ;; esac
+          wait=$(( settle * 60 ))
+          why="for the tester's other Archicad versions"
+        else
+          wait=0   # every trusted pass says where it stands, and each tester's last version is in
+        fi
+        passAge=$(( $(date -u +%s) - $(date -u -d "$firstPass" +%s) ))
+        if [ "$passAge" -lt "$wait" ]; then
+          until=$(date -u -d "@$(( $(date -u -d "$firstPass" +%s) + wait ))" +"%d %b %H:%M")
+          echo "skip: a trusted tester passed it ($passedTests); waiting $why (at most until $until UTC)"
+          echo "::endgroup::"; continue
+        fi
       fi
       if [ "$needsTry" = "true" ] && [ -z "$worksBy" ]; then
-        echo "skip: waiting for a trusted tester to try $headOid by hand (needs-try)"
+        echo "skip: waiting for a trusted tester to try $headOid by hand (needs-try, or it changes builtin-scripts/)"
         echo "::endgroup::"; continue
       fi
-      [ -z "$passedTests" ] || tested="a trusted tester passed its checks ($passedTests)"
+      [ -z "$passedTests" ] || tested="a trusted tester passed its checks ($passedTests)${blockerFix:+, fixes test-blocker #$blockerFix}"
       if [ -n "$worksBy" ]; then
         tested="${tested:+$tested; }a trusted tester tried it by hand (by$worksBy)"
       fi
@@ -486,7 +687,36 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
       echo "skip: $openByPeople unresolved thread(s) by people, $changesRequested change request(s)"
       echo "::endgroup::"; continue
     fi
-    permission="issue bot, tested: $tested"
+    if [ "$isBot" = "true" ]; then
+      permission="issue bot, tested: $tested"
+    else
+      # The runners install a labelled pull request's build on testers'
+      # machines, so the label must come from a person with write access
+      # (or the author has it). Their later pushes are tested and merged
+      # the same way without a person looking again: the maintainers'
+      # decision.
+      permission=$(gh api "repos/$REPO/collaborators/$author/permission" \
+        --jq '.permission' 2>/dev/null || echo "none")
+      case "$permission" in
+        admin|write|maintain) permission="person ($permission), tested: $tested" ;;
+        *)
+          labeller=$(gh api --paginate "repos/$REPO/issues/$pr/events?per_page=100" \
+            --jq '.[] | select(.event == "labeled" and (.label.name == "needs-test" or .label.name == "needs-try")) | .actor.login' \
+            2>/dev/null | tail -n 1 || true)
+          byWho=none
+          if [ -n "$labeller" ]; then
+            byWho=$(gh api "repos/$REPO/collaborators/$labeller/permission" --jq '.permission' 2>/dev/null || echo "none")
+          fi
+          case "$byWho" in
+            admin|write|maintain) permission="person, labelled by $labeller, tested: $tested" ;;
+            *)
+              echo "skip: author $author has '$permission' access and the test label was not set by a person with write access (${labeller:-nobody found})"
+              echo "::endgroup::"; continue
+              ;;
+          esac
+          ;;
+      esac
+    fi
   else
     permission=$(gh api "repos/$REPO/collaborators/$author/permission" \
       --jq '.permission' 2>/dev/null || echo "none")
@@ -532,7 +762,14 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
     echo "::endgroup::"; continue
   fi
 
+  # The daily cap on bot merges (see above).
+  if [ "$isBot" = "true" ] && [ "$releaseFix" != "true" ] && [ "${PR_SMASHER:-}" != "true" ]      && [ "$botMergedToday" -ge "$capDay" ]; then
+    echo "skip: the daily cap of $capDay merged bot pull requests is reached ($botMergedToday today, UTC; BOT_AUTO_MERGE_MAX_PER_DAY) - it waits for tomorrow or a person"
+    echo "::endgroup::"; continue
+  fi
+
   if [ "${DRY_RUN:-}" = "true" ]; then
+    [ "$isBot" != "true" ] || botMergedToday=$((botMergedToday + 1))
     echo "would merge: all three gates passed ($total checks green, author $author: $permission)"
     echo "::endgroup::"; continue
   fi
@@ -553,6 +790,7 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
     echo "::endgroup::"; continue
   fi
   echo "merged at $headOid"
+  [ "$isBot" != "true" ] || botMergedToday=$((botMergedToday + 1))
 
   # Delete the merged head branch, as `gh pr merge --delete-branch`
   # did, but first move every open pull request stacked on it to
@@ -614,13 +852,16 @@ for pr in $(jq -r '.[].number' <<<"$prs"); do
           || echo "::warning::could not start the next part of #$issue"
       fi
     fi
-    # A field-coverage issue's pull request: field_coverage_issues.yml closes the
+    # A field-coverage or api-coverage issue's pull request: its workflow closes the
     # issue and opens the next one, which a merge with this token would not start.
-    # It sorts out itself which merges are its own; its runs are cheap.
+    # Each sorts out itself which merges are its own; their runs are cheap.
     case "$headName" in claude/issue-*)
-      gh workflow run field_coverage_issues.yml --repo "$REPO" --ref main \
-        || echo "::warning::could not start field_coverage_issues.yml after #$pr" ;;
+      for workflow in field_coverage_issues.yml api_coverage_issues.yml; do
+        gh workflow run "$workflow" --repo "$REPO" --ref main \
+          || echo "::warning::could not start $workflow after #$pr"
+      done ;;
     esac
   fi
   echo "::endgroup::"
 done
+echo "daily-cap: $botMergedToday of $capDay bot pull requests merged today (UTC)"

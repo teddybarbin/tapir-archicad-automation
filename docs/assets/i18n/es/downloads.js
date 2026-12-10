@@ -35,12 +35,26 @@
         "Tapir <span data-live-value=\"release\"></span>, para Archicad <span data-live-value=\"archicad-range\"></span>, en Windows y macOS.",
     "Prefer one Add-On file per Archicad version? Every <a href=\"https://github.com/ENZYME-APD/tapir-archicad-automation/releases/latest\">release</a> has them, and <a href=\"../start/#install\">Get started</a> shows how to add one by hand.":
         "¿Prefiere un archivo de Add-On por versión de Archicad? Cada <a href=\"https://github.com/ENZYME-APD/tapir-archicad-automation/releases/latest\">versión</a> los incluye, y <a href=\"../start/#install\">Primeros pasos</a> muestra cómo añadir uno a mano.",
+    "Show how to install it for a whole office":
+        "Mostrar cómo instalarlo para toda una oficina",
+    "The installer also runs without its window, from a script or a deployment tool such as Intune or Jamf. Close Archicad, name only the Archicad versions your office uses, and run it as administrator:":
+        "El instalador también funciona sin su ventana, desde un script o una herramienta de despliegue como Intune o Jamf. Cierre Archicad, indique solo las versiones de Archicad que usa su oficina y ejecútelo como administrador:",
+    "Run as administrator in a command prompt":
+        "Ejecutar como administrador en un símbolo del sistema",
+    "Run in Terminal after unzipping the installer":
+        "Ejecutar en Terminal tras descomprimir el instalador",
+    "Installers of releases after 2.2.0 download nothing for an Archicad whose Tapir is up to date; earlier ones download the Add-On every time they run. Fetching the installer counts too, so run it only for a new release: once a day, ask <code>api.github.com/repos/ENZYME-APD/tapir-archicad-automation/releases/latest</code> for its <code>tag_name</code> and compare it with the version you installed. Never fetch the files on a timer to see whether they changed: every fetch counts as a download.":
+        "Los instaladores de las versiones posteriores a 2.2.0 no descargan nada para un Archicad cuyo Tapir está actualizado; los anteriores descargan el Add-On cada vez que se ejecutan. Descargar el instalador también cuenta, así que ejecútelo solo para una nueva versión: una vez al día, pida a <code>api.github.com/repos/ENZYME-APD/tapir-archicad-automation/releases/latest</code> su <code>tag_name</code> y compárelo con la versión que instaló. Nunca descargue los archivos de forma programada para ver si han cambiado: cada descarga cuenta.",
+    "Every option, and how to let your deployment decide when users update, is in the <a href=\"https://github.com/ENZYME-APD/tapir-archicad-automation#installing-for-a-whole-office\">README</a>.":
+        "Todas las opciones, y cómo hacer que su despliegue decida cuándo actualizan los usuarios, están en el <a href=\"https://github.com/ENZYME-APD/tapir-archicad-automation#installing-for-a-whole-office\">README</a>.",
     "Downloads in numbers":
         "Las descargas en cifras",
     "How often it is <em>downloaded.</em>":
         "Cuántas veces se <em>descarga.</em>",
     "Every file of every release since 2022, as GitHub counts them. A download is not a person: the Add-On's update downloads each new release again, and GitHub counts how often a file was fetched, never by whom.":
         "Cada archivo de cada versión desde 2022, tal como los cuenta GitHub. Una descarga no es una persona: la actualización del Add-On vuelve a descargar cada nueva versión, y GitHub cuenta cuántas veces se obtuvo un archivo, nunca quién.",
+    "<strong class=\"callout-label\"><span aria-hidden=\"true\">⚠</span> Since 7 December 2026</strong> Many Mac Add-On files are fetched automatically, around the clock and with hardly any installer downloads, most likely by an office's own script that installs Tapir again and again. From that release on, this page counts a release's Mac Add-On files at most about 2.4 times as often as its Mac installer, as the four releases before it were downloaded, and leaves out the rest; the release page on GitHub still counts every download. If it is your script, see <a href=\"#office\">how to install it for a whole office</a>.":
+        "<strong class=\"callout-label\"><span aria-hidden=\"true\">⚠</span> Desde el 7 de diciembre de 2026</strong> Muchos archivos del Add-On para Mac se descargan de forma automática, a todas horas y casi sin descargas del instalador, muy probablemente por un script propio de una oficina que instala Tapir una y otra vez. Desde esa versión, esta página cuenta los archivos del Add-On para Mac de cada versión como máximo unas 2,4 veces su instalador para Mac, como se descargaron las cuatro versiones anteriores, y deja fuera el resto; la página de la versión en GitHub sigue contando cada descarga. Si el script es suyo, vea <a href=\"#office\">cómo instalarlo para toda una oficina</a>.",
     "On Windows, the rest on a Mac":
         "En Windows, el resto en Mac",
     "<i class=\"swatch win\"></i>Windows":
@@ -142,5 +156,7 @@
     "The download counts could not be read. Reload the page in a minute.":
         "No se pudieron leer las cifras de descargas. Vuelva a cargar la página en un minuto.",
     "Live from GitHub, read at {time}":
-        "En directo desde GitHub, leído a las {time}"
+        "En directo desde GitHub, leído a las {time}",
+    "Without {count} Mac Add-On downloads fetched automatically (see below)":
+        "Sin {count} descargas del Add-On para Mac hechas de forma automática (vea abajo)"
 });

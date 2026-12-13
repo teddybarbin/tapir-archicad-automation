@@ -737,8 +737,10 @@ GitHub Actions in [.github/workflows/](.github/workflows/):
   `archicad_addon.yml` also builds the Tapir Installer executables
   (`TapirInstaller_Win.exe`, `TapirInstaller_Mac.zip`), and attaches them a second time
   under versioned names (`TapirInstaller_Win_<version>.exe`, `TapirInstaller_Mac_<version>.zip`,
-  #1646); `weekly_release.yml` expects two assets per version in `devkits.json` plus these
-  four installer files (`EXPECTED_ASSETS`). The add-on carries its version as a resource
+  #1646), and a third time as `TapirInstaller_Win_office.exe` and `TapirInstaller_Mac_office.zip`,
+  which only the office update scripts (`docs/downloads/office/`) download, so the Downloads page
+  counts their installs apart; `weekly_release.yml` expects two assets per version in `devkits.json`
+  plus these six installer files (`EXPECTED_ASSETS`). The add-on carries its version as a resource
   (Windows VERSIONINFO written by `Tools/CompileResources.py`, macOS
   `CFBundleShortVersionString`), which the installer shows. The Mac installer is
   universal2 (Intel and Apple silicon): both workflows build it with the
@@ -1030,7 +1032,8 @@ GitHub Actions in [.github/workflows/](.github/workflows/):
   `main` still carries; the PR on the issue's `claude/issue-<n>-` branch with
   `Fixes #<n>`) needs no test in Archicad (its green build is the fix), and its merge starts `weekly_release.yml`;
   `claude_pr_review.yml` starts auto-merge when it records a passing verdict, so the
-  merge follows the review at once.
+  merge follows the review at once (not while a person has disabled the workflow: its `verdict` job then
+  only notes it and stays green).
 - `test_bundle.yml` — the combined test build, so testers do not test every pull request on its own: twice a
   day, by hand and by the steward's sweep when its last run started more than 13 hours ago (GitHub drops
   scheduled runs) or, at most once per `TEST_BUNDLE_REMAKE_MINUTES` (default 60), when a pull request labelled
@@ -1142,7 +1145,8 @@ GitHub Actions in [.github/workflows/](.github/workflows/):
   whether code outside the generic field commands writes it or reads it by name (so a
   command most likely has a key of its own for it), or a script reaches it only through
   `GetElementFields` / `SetElementFields`. It is a static estimate from the code, published
-  as `field-coverage.*` to the same branch, read by `docs/field-coverage/index.html`.
+  as `field-coverage.*` to the same branch, read by `docs/field-coverage/index.html`, with the README's
+  badge (`field-coverage-badge.json`) and summary image (`field-coverage.svg`, `field-coverage-dark.svg`).
   Fields that need no key of their own (the position of one placed sub-element, a count
   Archicad computes, a link to another element) are ruled out, each with a reason and its
   DevKit evidence, in `tools/field_coverage_rules/` (one file per family of types); the share of fields with a key

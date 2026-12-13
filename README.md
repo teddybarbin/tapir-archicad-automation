@@ -12,6 +12,7 @@ Tapir adds hundreds of JSON commands to Graphisoft Archicad, on top of the offic
 [![Tapir Installer Build Check](https://github.com/ENZYME-APD/tapir-archicad-automation/actions/workflows/installer_build_check.yml/badge.svg)](https://github.com/ENZYME-APD/tapir-archicad-automation/actions/workflows/installer_build_check.yml)
 [![Archicad API coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FENZYME-APD%2Ftapir-archicad-automation%2Fapi-coverage%2Fapi-coverage-badge.json)](https://archicad-api.com/api-coverage/)
 [![Grasshopper coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FENZYME-APD%2Ftapir-archicad-automation%2Fapi-coverage%2Fgh-coverage-badge.json)](https://archicad-api.com/gh-coverage/)
+[![Field coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FENZYME-APD%2Ftapir-archicad-automation%2Fapi-coverage%2Ffield-coverage-badge.json)](https://archicad-api.com/field-coverage/)
 
 ## Get started
 
@@ -64,6 +65,9 @@ For IT staff who install Tapir on many computers or keep it current with a scrip
   - `https://api.github.com/repos/ENZYME-APD/tapir-archicad-automation/releases/latest` answers with JSON whose `tag_name` is the newest version (for example `2.2.0`). Keep the one you installed and compare.
   - A new release comes out at most once a week, on Mondays, so checking once a day is plenty.
   - Never download the installer or the Add-On files on a timer to see whether they changed: they change only with a release, and every fetch is counted as a download of Tapir.
+- **Or use the ready-made scripts**, which do both: [`tapir-office-update.ps1`](docs/downloads/office/tapir-office-update.ps1) for Windows and [`tapir-office-update.sh`](docs/downloads/office/tapir-office-update.sh) for macOS (also on the website: `https://archicad-api.com/downloads/office/`). They download the installer only when a new release is out, remember the release they installed, wait while Archicad is open and try a failed install again the next day at the earliest, so they may run as often as you like. They download a copy of the installer that only they use (`TapirInstaller_Win_office.exe`, `TapirInstaller_Mac_office.zip`), so the [Downloads page](https://archicad-api.com/downloads/) counts the installs they make apart from the others.
+  - Windows, as administrator: `powershell -ExecutionPolicy Bypass -File tapir-office-update.ps1 -Versions 28,29`
+  - macOS, as root: `sudo bash tapir-office-update.sh --versions 28,29`
 - **Fetch only what you install.** A computer needs only the Add-On files of its own Archicad versions. To copy the files yourself, take `TapirAddOn_AC<version>_Win.apx` or `TapirAddOn_AC<version>_Mac.zip` of the release once, keep them on your server and install them from there (see [Manual installation](#manual-installation)).
 - **Updates by users.** The Add-On looks for a new release once a day and offers it; users can also update from *Tapir > Check for Updates...*. With `"onlineChecks": "onRequest"` in a user's `Documents/Tapir/config.json` (or *Tapir > Online Checks* in Archicad) it looks only when the user asks, so your deployment decides when the office updates.
 
@@ -180,6 +184,20 @@ How many of the Tapir Add-On's commands the Grasshopper plugin's components call
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ENZYME-APD/tapir-archicad-automation/api-coverage/gh-coverage-dark.svg">
     <img alt="Grasshopper coverage of the Tapir commands" src="https://raw.githubusercontent.com/ENZYME-APD/tapir-archicad-automation/api-coverage/gh-coverage.svg">
+  </picture>
+</a>
+
+### Field coverage
+
+How many of the settings of Archicad's element types (every field of each element struct) a Tapir command can set by
+name, updated the same way; the [full list](https://archicad-api.com/field-coverage/) shows every element type and
+field. On Archicad 29 and 30, `GetElementFields` and `SetElementFields` reach every field by its path, also the ones
+without a key of their own.
+
+<a href="https://archicad-api.com/field-coverage/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ENZYME-APD/tapir-archicad-automation/api-coverage/field-coverage-dark.svg">
+    <img alt="Archicad element fields in Tapir" src="https://raw.githubusercontent.com/ENZYME-APD/tapir-archicad-automation/api-coverage/field-coverage.svg">
   </picture>
 </a>
 

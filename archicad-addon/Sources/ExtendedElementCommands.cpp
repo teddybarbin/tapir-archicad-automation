@@ -35113,8 +35113,11 @@ GS::ObjectState ModifyMeshesCommand::Execute (const GS::ObjectState& parameters,
                 outlineOk = MeshOutlineMatches (elem.header.guid, asked, askedNCoords, true);
             }
             if (!outlineOk) {
-                executionResults (CreateFailedExecutionResult (err != NoError ? err : APIERR_GENERAL,
-                    "The mesh outline read back does not match the requested one (points or heights)."));
+                // The fields written first (upstream's WriteFieldsFirstAndReadBack) are put back like on the other late
+                // failures; the outline itself is not, so it counts as another write (review of the merge of 17/12/2026).
+                writes.AddOther ();
+                executionResults (writes.PutBackIfFailed (CreateFailedExecutionResult (err != NoError ? err : APIERR_GENERAL,
+                    "The mesh outline read back does not match the requested one (points or heights).")));
                 ++nResults;
                 continue;
             }

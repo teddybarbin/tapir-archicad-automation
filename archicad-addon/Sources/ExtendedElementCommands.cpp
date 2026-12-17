@@ -35112,6 +35112,17 @@ GS::ObjectState ModifyMeshesCommand::Execute (const GS::ObjectState& parameters,
                 }
                 outlineOk = MeshOutlineMatches (elem.header.guid, asked, askedNCoords, true);
             }
+#ifdef TAPIR_BANC_INJECTION
+            // Bench builds only (Windows): no outline sent through the API was found to reach the failure below (25 tried
+            // on 17/12/2026), so the bench forces it while %TEMP%\tapir_banc_echec_contour exists (test_meshes_remise.py).
+            {
+                wchar_t tempDir[MAX_PATH] = {};
+                if (hasPolyGeom && GetTempPathW (MAX_PATH, tempDir) > 0 &&
+                    GetFileAttributesW ((std::wstring (tempDir) + L"tapir_banc_echec_contour").c_str ()) != INVALID_FILE_ATTRIBUTES) {
+                    outlineOk = false;
+                }
+            }
+#endif
             if (!outlineOk) {
                 // The fields written first (upstream's WriteFieldsFirstAndReadBack) are put back like on the other late
                 // failures; the outline itself is not, so it counts as another write (review of the merge of 17/12/2026).

@@ -1,4 +1,5 @@
 #include "ElementGDLParameterCommands.hpp"
+#include "CommandCancel.hpp"
 #include "MigrationHelper.hpp"
 #include "NotificationCommands.hpp"
 #include "LibraryCommands.hpp"
@@ -665,6 +666,9 @@ GS::Optional<GS::UniString> GetGDLParametersOfElementsCommand::GetRawResponseSch
             "items": {
                 "$ref": "#/GDLParameterList"
             }
+        },
+        "cancelled": {
+            "$ref": "#/CancelledFlag"
         }
     },
     "additionalProperties": false,
@@ -689,7 +693,12 @@ GS::ObjectState	GetGDLParametersOfElementsCommand::Execute (const GS::ObjectStat
     GS::ObjectState response;
     const auto& elemGdlParameterListAdder = response.AddList<GS::ObjectState> ("gdlParametersOfElements");
 
+    CommandProgress progress ("GDL parameters", static_cast<UInt32> (elements.GetSize ()));
+    UInt32 done = 0;
     for (const GS::ObjectState& element : elements) {
+        if (!progress.Step (done++)) {
+            break;
+        }
         const GS::ObjectState* elementId = element.Get ("elementId");
         if (elementId == nullptr) {
             elemGdlParameterListAdder (CreateErrorResponse (APIERR_BADPARS, "elementId is missing"));
@@ -864,6 +873,7 @@ GS::ObjectState	GetGDLParametersOfElementsCommand::Execute (const GS::ObjectStat
         ACAPI_DisposeAddParHdl (&addPars);
     }
 
+    AddCancelledField (response, progress);
     return response;
 }
 
@@ -1857,7 +1867,7 @@ static API_Guid GetOpeningMarkerGuid (const API_Element& element)
 // With allowChangeMarker a Change Marker is accepted too (#2930): its marker head is the
 // object element changeMarker.markerGuid names, which ACAPI_Element_ChangeExt takes as the
 // ChangeMarker's marker sub-element the way it takes an opening's marker. A Change Marker
-// without a head (markerComponent CloudOnly) has no marker.
+// without a head (markerComponent CloudOnly) has no marker, whatever markerGuid says.
 // With a non-null `hasMarker` an element without a marker is not an error (#3236): `hasMarker`
 // is set to false and `marker` is left empty.
 static GSErrCode GetWindowOrDoorWithMarker (const API_Guid& elemGuid, API_Element& element, API_ElementMemo& memo, API_SubElement& marker, GS::UniString& errMessage, bool allowChangeMarker = false, bool* hasMarker = nullptr)
@@ -1887,7 +1897,10 @@ static GSErrCode GetWindowOrDoorWithMarker (const API_Guid& elemGuid, API_Elemen
         return APIERR_BADELEMENTTYPE;
     }
 
-    const API_Guid markerGuid = isChangeMarker ? element.changeMarker.markerGuid : GetOpeningMarkerGuid (element);
+    // Archicad 28 and 30 keep a hidden marker head on a Change Marker that shows only its cloud
+    // (markerGuid is set), Archicad 29 none (#3882): the cloud-only marker has no head either way.
+    const bool isCloudOnly = isChangeMarker && element.changeMarker.markerComponent == APICMCT_CloudOnly;
+    const API_Guid markerGuid = isChangeMarker ? (isCloudOnly ? APINULLGuid : element.changeMarker.markerGuid) : GetOpeningMarkerGuid (element);
     if (markerGuid == APINULLGuid) {
         if (hasMarker != nullptr) {
             return NoError;
@@ -3181,7 +3194,8 @@ static void WriteParameterItem (const char* name, Int32 ind1, Int32 ind2, const 
 
 // Writes the value of oldParam, a parameter of the element's current parameter list, onto curParam,
 // the parameter of the same name of the opened library part, through
-// ACAPI_LibraryPart_ChangeAParameter as SetGDLParametersOfElements writes values. Each call may run
+// ACAPI_LibraryPart_ChangeAParameter as SetGDLParametersOfElements writes values, an Angle in degrees
+// (ToChangeParamRealValue; the parameter lists hold radians, #4046). Each call may run
 // the part's parameter script, so only the values (and array items) that differ from the part's
 // current ones are written. The two have to pass CanCopyParameterValue. Returns whether anything
 // was written.
@@ -3198,7 +3212,7 @@ static bool CopyParameterValue (const API_AddParType& oldParam, const API_AddPar
             if (oldParam.value.real == curParam.value.real) {
                 return false;
             }
-            WriteParameterItem (curParam.name, 0, 0, nullptr, oldParam.value.real);
+            WriteParameterItem (curParam.name, 0, 0, nullptr, ToChangeParamRealValue (curParam.typeID, oldParam.value.real));
         }
         return true;
     }
@@ -3224,7 +3238,7 @@ static bool CopyParameterValue (const API_AddParType& oldParam, const API_AddPar
                 const double curValue = ((double*) *curParam.value.array)[itemIndex];
                 ++itemIndex;
                 if (value != curValue) {
-                    WriteParameterItem (curParam.name, i1, i2, nullptr, value);
+                    WriteParameterItem (curParam.name, i1, i2, nullptr, ToChangeParamRealValue (curParam.typeID, value));
                     written = true;
                 }
             }
@@ -4304,6 +4318,14 @@ GS::ObjectState RunParameterScriptOfElementsCommand::Execute (const GS::ObjectSt
             GSErrCode err = ACAPI_Element_Get (&apiElement);
             if (err != NoError) {
                 executionResults (CreateFailedExecutionResult (err, GS::UniString::Printf ("Failed to find element with guid %T", APIGuidToString (elemGuid).ToPrintf ())));
+                continue;
+            }
+
+            // Only an element placed from a library part (an object, lamp, window, door, ...) has
+            // a parameter script. On another element (a wall, a slab) nothing would run, which
+            // must not be reported as success.
+            if (GetLibIndOfElement (apiElement) <= 0) {
+                executionResults (CreateFailedExecutionResult (APIERR_BADELEMENTTYPE, GS::UniString::Printf ("Element with guid %T is a %T, which has no library part, so it has no parameter script to run", APIGuidToString (elemGuid).ToPrintf (), GetElementTypeNonLocalizedName (GetElemTypeId (apiElement.header)).ToPrintf ())));
                 continue;
             }
 

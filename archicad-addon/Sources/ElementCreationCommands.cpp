@@ -92,6 +92,28 @@ static bool IsFloorPlanOnlyModelElementType (API_ElemTypeID elemTypeID)
     }
 }
 
+// Objects and lamps are placed in the floor plan, or as 2D symbols in a worksheet, a detail or a
+// layout (#2018), but not in a model view's own database. Created without a databaseId while an
+// elevation was the current database, a chair asked for on story 1 at z 3.5 came out on story 0 at
+// z 0 with a success, and stayed there for MoveElements and ModifyObjects (#4365). So from a
+// section, an elevation, an interior elevation or a 3D Document they are created on the floor plan,
+// as the model elements above are.
+static bool IsObjectCreatedOnFloorPlanFrom (API_ElemTypeID elemTypeID, API_WindowTypeID databaseTypeID)
+{
+    if (elemTypeID != API_ObjectID && elemTypeID != API_LampID) {
+        return false;
+    }
+    switch (databaseTypeID) {
+        case APIWind_SectionID:
+        case APIWind_ElevationID:
+        case APIWind_InteriorElevationID:
+        case APIWind_DocumentFrom3DID:
+            return true;
+        default:
+            return false;
+    }
+}
+
 #ifdef ServerMainVers_2900
 
 // A Railing favorite through the Archicad 29 favorite API. ACAPI_Favorite_Get gives out a railing favorite without
@@ -388,11 +410,13 @@ GS::ObjectState	CreateElementsCommandBase::Execute (const GS::ObjectState& param
             ACAPI_Database_ChangeCurrentDatabase (&modelPreviousDatabase);
         }
     });
-    if (databaseIdOs == nullptr && IsFloorPlanOnlyModelElementType (elemTypeID)) {
+    if (databaseIdOs == nullptr) {
         API_DatabaseInfo currentDatabase = {};
         if (ACAPI_Database_GetCurrentDatabase (&currentDatabase) == NoError &&
-            currentDatabase.typeID != APIWind_FloorPlanID &&
-            currentDatabase.typeID != APIWind_3DModelID)
+            ((IsFloorPlanOnlyModelElementType (elemTypeID) &&
+              currentDatabase.typeID != APIWind_FloorPlanID &&
+              currentDatabase.typeID != APIWind_3DModelID) ||
+             IsObjectCreatedOnFloorPlanFrom (elemTypeID, currentDatabase.typeID)))
         {
             const GSErrCode switchErr = SwitchCurrentDatabaseToFloorPlan (modelPreviousDatabase, modelDatabaseSwitched);
             if (switchErr != NoError) {
@@ -1377,6 +1401,20 @@ API_ElemTypeID GetElemTypeIdOfElement (const API_Element& element)
         return API_CircleID;
     }
     return typeId;
+}
+
+GS::UniString GetDegenerateArcSweepReason (double begAngle, double endAngle)
+{
+    constexpr double FullTurn = 2.0 * 3.14159265358979323846;
+    constexpr double AngleTolerance = 1e-9;
+    const double sweep = std::fmod (std::fabs (endAngle - begAngle), FullTurn);
+    if (sweep >= AngleTolerance && FullTurn - sweep >= AngleTolerance) {
+        return {};
+    }
+    if (std::fabs (endAngle - begAngle) < AngleTolerance) {
+        return "begAngle and endAngle are the same angle, which makes an arc of zero length.";
+    }
+    return "endAngle is a whole turn from begAngle, which Archicad keeps as an arc of zero length. Use CreateCircles for a whole circle.";
 }
 
 GS::UniString ComparePolygonMemo (const API_ElementMemo& before, const API_ElementMemo& after, bool withMeshParts)
@@ -3959,7 +3997,7 @@ GS::Optional<GS::UniString> CreateArcsCommand::GetInputParametersSchema () const
                     },
                     "endAngle": {
                         "type": "number",
-                        "description": "End angle of the arc in radians."
+                        "description": "End angle of the arc in radians. An end angle equal to begAngle, or a whole turn (2*pi, or a multiple of it) away from it, would make an arc of zero length and is refused; use CreateCircles for a whole circle."
                     },
                     "angle": {
                         "type": "number",
@@ -4021,6 +4059,10 @@ GS::Optional<GS::ObjectState> CreateArcsCommand::SetTypeSpecificParameters (API_
     parameters.Get ("reflected", element.arc.reflected);
     parameters.Get ("begAngle", element.arc.begAng);
     parameters.Get ("endAngle", element.arc.endAng);
+    const GS::UniString sweepError = GetDegenerateArcSweepReason (element.arc.begAng, element.arc.endAng);
+    if (!sweepError.IsEmpty ()) {
+        return CreateErrorResponse (APIERR_BADPARS, "The arc was not created: " + sweepError);
+    }
 
     // The lineCategory of an Arc is only checked here and written by ApplyLineCategoryAfterCreate:
     // ACAPI_Element_Create refused a new arc whose determination was set (APIERR_BADINDEX in Archicad 30, #3671).
@@ -5768,7 +5810,7 @@ static GS::UniString BuildLibraryPartBasedSchema (const char* arrayFieldName,
             },
             "databaseId": {
                 "$ref": "#/DatabaseId",
-                "description": "Optional database to place the elements in, e.g. a worksheet or a detail (see GetDatabases, or the databaseId CreateWorksheets and CreateDetails return), for a legend of symbols. The front window stays as it is: a worksheet or detail whose window was never opened is opened once on Archicad 27 and later, and the front window is brought back. Without it the elements are placed in the current database. If Archicad cannot switch to it, nothing is created and the call fails."
+                "description": "Optional database to place the elements in, e.g. a worksheet or a detail (see GetDatabases, or the databaseId CreateWorksheets and CreateDetails return), for a legend of symbols. The front window stays as it is: a worksheet or detail whose window was never opened is opened once on Archicad 27 and later, and the front window is brought back. Without it the elements are placed in the current database, or on the floor plan when the current database is a section, an elevation, an interior elevation or a 3D Document. If Archicad cannot switch to it, nothing is created and the call fails."
             }
         },
         "additionalProperties": false,

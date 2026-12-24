@@ -142,6 +142,10 @@
 /* [ 13] */ "%T installed (set by your office policy)"
 /* [ 14] */ "Office policy: the marketplace catalogue %T has not been read yet, so the installed marketplace scripts are held back until it is."
 /* [ 15] */ "%T (installed, set by your office policy)"
+/* [ 16] */ "Office policy: \"%T\" is not a value of addOn.updates this Tapir knows (offer, onRequest, office), so \"onRequest\" applies."
+/* [ 17] */ "Office policy: Tapir does not look for a new Tapir and offers none (addOn.updates \"office\"); your office installs Tapir updates."
+/* [ 18] */ "Your office updates Tapir itself, so Tapir does not look for a new version."
+/* [ 19] */ "This is Tapir %T."
 }
 
 'STR#' ID_SHARE_STRINGS "Tapir Share Strings" {
@@ -294,7 +298,7 @@
 /* [ 11] */ "Classification / attributes"
 /* [ 12] */ "Batch automation"
 /* [ 13] */ "Utilities"
-/* [ 14] */ "Get scripts (%d)"
+/* [ 14] */ "Marketplace (%d)"
 /* [ 15] */ "Installed (%d)"
 /* [ 16] */ "Updates (%d)"
 /* [ 17] */ "Catalogue checked %T"
@@ -446,6 +450,10 @@
 /* [163] */ "Check for Tapir updates"
 /* [164] */ "This version needs Tapir %T or newer. Update Tapir first, then install it."
 /* [165] */ "All statuses"
+/* [166] */ "Shortcut"
+/* [167] */ "None"
+/* [168] */ "%d (%T)"
+/* [169] */ "%d - %T"
 }
 
 'STR#' ID_UV_STRINGS "Tapir uv Strings" {
@@ -545,7 +553,7 @@
 
 'GDLG' ID_SCRIPT_MANAGER Palette | topCaption | close | grow   0   0  480  620  "Tapir Script Manager"  {
 /* [  1] */ TextEdit                  58  10 172  22    LargePlain  128
-/* [  2] */ RadioButton              382  12 140  18    LargePlain  1  "Get scripts"
+/* [  2] */ RadioButton              382  12 140  18    LargePlain  1  "Marketplace"
 /* [  3] */ Button                   640 400 143  24    LargePlain  "Make my own copy"
 /* [  4] */ CheckBox                 640 190 290  18    LargePlain  "Keep this version"
 /* [  5] */ LeftText                 684  12 142  18    SmallPlain  vCenter  ""
@@ -600,6 +608,10 @@
 /* [ 54] */ LeftText                 640 132 100  18    SmallPlain  vCenter  "Category"
 /* [ 55] */ LeftText                 745 132 185  18    SmallPlain  vCenter  ""
 /* [ 56] */ LeftText                 640  84 290  16    SmallPlain  vCenter  ""
+/* [ 57] */ LeftText                 640 392 100  18    SmallPlain  vCenter  "Shortcut"
+/* [ 58] */ PopupControl              745 390 185  22    80  3
+/* [ 59] */ LeftText                 640 418 100  18    SmallPlain  vCenter  "Menu name"
+/* [ 60] */ TextEdit                 745 416 185  22    SmallPlain  60
 }
 
 'DLGH' ID_SCRIPT_MANAGER Tapir_Script_Manager {
@@ -659,6 +671,10 @@
 54   ""                                CategoryLabel
 55   ""                                CategoryValue
 56   ""                                VersionStateText
+57   ""                                ShortcutLabel
+58   "The shortcut slot that runs this script from the Tapir menu, and with the key it has in Work Environment. A slot another script holds moves to this one"   ShortcutPopUp
+59   ""                                MenuNameLabel
+60   "The name of the slot's item in the Tapir menu; leave it empty for Run Script Shortcut and its number"   MenuNameEdit
 }
 
 'GDLG' ID_SCRIPT_MANAGER_INPUT_DIALOG Modal | noGrow    80   80  440  124  "" {

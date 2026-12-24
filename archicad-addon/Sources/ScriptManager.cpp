@@ -83,9 +83,9 @@ static const char* const CategoryKeys[] = {
 };
 static constexpr short CategoryCount = static_cast<short> (sizeof (CategoryKeys) / sizeof (CategoryKeys[0]));
 
-// The columns of the lists. The scripts list has the eye on My scripts (#4412; no width on Get scripts, which acts on
-// the selected scripts instead), the favourite star, the name, a second column and the status (see
-// LayoutScriptListColumns).
+// The columns of the lists. The scripts list has the eye on My scripts (#4412; no width on Marketplace, which acts on
+// the selected scripts instead), the favourite star, the name, a second column, the status and the shortcut slot (My
+// scripts only, #4416) (see LayoutScriptListColumns).
 static constexpr short CategoryNameTab = 1;
 static constexpr short CategoryCountTab = 2;
 static constexpr short ScriptEyeTab = 1;
@@ -93,7 +93,8 @@ static constexpr short ScriptStarTab = 2;
 static constexpr short ScriptNameTab = 3;
 static constexpr short ScriptSecondTab = 4;
 static constexpr short ScriptThirdTab = 5;
-static constexpr short ScriptColumnCount = 5;
+static constexpr short ScriptShortcutTab = 6;
+static constexpr short ScriptColumnCount = 6;
 static constexpr short StarColumnWidth = 22;
 static constexpr short EyeColumnWidth = 24;
 // Below this client width the window has one column instead of three; it cannot be made smaller than the minimum.
@@ -1350,7 +1351,7 @@ static constexpr DGUserData FilterCategoryFirst = 1000;
 
 // The marketplace scripts that every palette listed as built-in scripts until Tapir 2.1.0: builtin-scripts/ held them
 // from 5 November to 3 December 2026, when it went back to the hand-picked ones and these stayed in marketplace/ only.
-// Who updates from 2.1.0 or older finds them with Get scripts' filter of this name and installs the ones they used
+// Who updates from 2.1.0 or older finds them with Marketplace's filter of this name and installs the ones they used
 // (#4157: they were taken for lost). The list is closed; the filter can go once nobody updates from such a version.
 static const char* const WasBuiltInSlugs[] = {
     "building-material-property-audit",
@@ -1385,7 +1386,7 @@ static bool WasBuiltIn (const GS::UniString& slug)
     return false;
 }
 
-// A script that came out in the last days is New on Get scripts.
+// A script that came out in the last days is New on Marketplace.
 static constexpr int NewScriptDays = 30;
 
 // The file name without ".py".
@@ -1701,6 +1702,10 @@ ScriptManager::ScriptManager ()
     , categoryLabel (GetReference (), ID_SCRIPT_MANAGER_CATEGORY_LABEL)
     , categoryValue (GetReference (), ID_SCRIPT_MANAGER_CATEGORY_VALUE)
     , versionStateText (GetReference (), ID_SCRIPT_MANAGER_VERSION_STATE)
+    , shortcutLabel (GetReference (), ID_SCRIPT_MANAGER_SHORTCUT_LABEL)
+    , shortcutPopUp (GetReference (), ID_SCRIPT_MANAGER_SHORTCUT_POPUP)
+    , menuNameLabel (GetReference (), ID_SCRIPT_MANAGER_MENU_NAME_LABEL)
+    , menuNameEdit (GetReference (), ID_SCRIPT_MANAGER_MENU_NAME_EDIT)
     , detailsSplitter (GetReference (), DG::Rect (0, 0, 6, 100), DG::Splitter::Vertical)   // LayoutItems places it
 {
     SetGrowType (DG::Dialog::HVGrow);
@@ -1738,6 +1743,12 @@ ScriptManager::ScriptManager ()
     sortPopUp.SetItemText (5, ManagerText (ID_SCRIPT_MANAGER_STRINGS_SORT_STATUS));
     sortPopUp.SelectItem (1);
 
+    // None, then one item per shortcut slot; RefreshShortcutDetails names the script on each.
+    for (short item = 0; item <= TapirPalette::ScriptShortcutSlotCount; ++item) {
+        shortcutPopUp.AppendItem ();
+    }
+    shortcutPopUp.SetItemText (1, ManagerText (ID_SCRIPT_MANAGER_STRINGS_SHORTCUT_NONE));
+
     SetupScriptListColumns ();
     scriptList.SetHelpStyle (DG::ListBox::HSForItem);   // a tooltip for each row: its summary
     // The scripts of the Tapir Palette are listed first, and the installed ones even when no catalogue can be loaded.
@@ -1748,6 +1759,7 @@ ScriptManager::ScriptManager ()
         savedDetailsWidth = state.ManagerDetailsWidth ();
         savedSecondWidth = state.ManagerSecondWidth ();
         savedStatusWidth = state.ManagerStatusWidth ();
+        savedShortcutWidth = state.ManagerShortcutWidth ();
     }
     LoadLocalScripts ();
     LoadInstalls ();
@@ -1790,6 +1802,8 @@ ScriptManager::ScriptManager ()
     followCheckBox.Attach (*this);
     applyButton.Attach (*this);
     discardButton.Attach (*this);
+    shortcutPopUp.Attach (*this);
+    menuNameEdit.Attach (*this);
     // The links of the details (#4426)
     bylineText.Attach (*this);
     categoryValue.Attach (*this);
@@ -1841,6 +1855,8 @@ ScriptManager::~ScriptManager ()
     followCheckBox.Detach (*this);
     applyButton.Detach (*this);
     discardButton.Detach (*this);
+    shortcutPopUp.Detach (*this);
+    menuNameEdit.Detach (*this);
     bylineText.Detach (*this);
     categoryValue.Detach (*this);
     licenceValue.Detach (*this);
@@ -1959,7 +1975,7 @@ void ScriptManager::ApplyFetchedCatalogue (const std::vector<char>& catalogue, c
 
 void ScriptManager::LoadCatalogue ()
 {
-    // The office policy turns the marketplace off (#3040): nothing is fetched, there is no Get scripts tab and one line
+    // The office policy turns the marketplace off (#3040): nothing is fetched, there is no Marketplace tab and one line
     // says why (LayoutTabs). The installed scripts stay listed under Installed, as far as the policy allows them.
     if (OfficePolicy::Current ().marketplaceHidden) {
         shownScripts.clear ();   // the rows point into the old list
@@ -2317,7 +2333,7 @@ bool ScriptManager::MatchesFilter (size_t index, DGUserData filter) const
             const UIndex source = static_cast<UIndex> (filter - FilterSourceFirst);
             return source < localSources.GetSize () && script.source == localSources[source];
         }
-        // The category of the script's own # /// tapir header, as on Get scripts; a script without one is in none.
+        // The category of the script's own # /// tapir header, as on Marketplace; a script without one is in none.
         if (filter >= FilterCategoryFirst && filter < FilterCategoryFirst + CategoryCount) {
             return script.info.category == CategoryKeys[filter - FilterCategoryFirst];
         }
@@ -2455,7 +2471,7 @@ void ScriptManager::RefreshAll ()
 
 void ScriptManager::RefreshTabTexts ()
 {
-    // The office policy turns the marketplace off (#3040): there is no Get scripts tab, so the window shows Installed
+    // The office policy turns the marketplace off (#3040): there is no Marketplace tab, so the window shows Installed
     // (LayoutTabs hides both tabs). A policy read again with Reload scripts... brings them back.
     if (OfficePolicy::Current ().marketplaceHidden && GetCurrentTab () != Tab::Mine) {
         scriptsTab.Select ();
@@ -2504,7 +2520,7 @@ void ScriptManager::RefreshTabTexts ()
 
 // The filter list and its pop-up, in groups, each under its own All row in bold with its filters indented (#4429).
 // Installed: All sources and each source, All categories and each category (which the Scripts tab had until 2.1.0
-// and Installed lost, #4157), All statuses with Favourites, Updates available and Hidden. Get scripts: All
+// and Installed lost, #4157), All statuses with Favourites, Updates available and Hidden. Marketplace: All
 // categories and each category, All statuses with Favourites, New, Not installed and Built-in before Tapir 2.2
 // (WasBuiltInSlugs). A filter without scripts on this tab with this search is left out, except a selected one, so
 // that it does not vanish while it is shown, and a group without a filter to show is left out with its All row
@@ -2651,7 +2667,7 @@ void ScriptManager::RefreshFilterList ()
     RefreshCreatorList ();
 }
 
-// Get scripts' creators, with the search and the filters: All creators, the followed creators with a star, then the
+// Marketplace's creators, with the search and the filters: All creators, the followed creators with a star, then the
 // others, each by name. Several can be selected (#4429); a selected creator stays listed when the filters leave them
 // no script, and a creator without scripts with these filters is greyed out.
 void ScriptManager::RefreshCreatorList ()
@@ -2822,58 +2838,82 @@ void ScriptManager::SetupScriptListColumns ()
     scriptList.SetHeaderSynchronState (false);
     scriptList.SetHeaderItemCount (ScriptColumnCount);
     scriptList.SetHeaderPushableButtons (true);   // a click on a column's header sorts by it (#3480)
-    // The name, second and status columns' borders can be dragged in the header (#4399); the eye and the star
-    // keep their width.
+    // The name, second and status columns' borders can be dragged in the header (#4399), and on My scripts the
+    // shortcut's (LayoutScriptListColumns, #4416); the eye and the star keep their width.
     scriptList.SetHeaderItemSizeableFlag (ScriptEyeTab, false);
     scriptList.SetHeaderItemSizeableFlag (ScriptStarTab, false);
     scriptList.SetHeaderItemSizeableFlag (ScriptNameTab, true);
     scriptList.SetHeaderItemSizeableFlag (ScriptSecondTab, true);
     scriptList.SetHeaderItemSizeableFlag (ScriptThirdTab, true);
+    scriptList.SetHeaderItemSizeableFlag (ScriptShortcutTab, false);
     scriptList.SetHeaderItemMinSize (ScriptNameTab, MinNameColumnWidth);
     scriptList.SetHeaderItemMinSize (ScriptSecondTab, MinColumnWidth);
     scriptList.SetHeaderItemMinSize (ScriptThirdTab, MinColumnWidth);
     LayoutScriptListColumns ();
 }
 
-// The eye of Installed (#4412; no width on Get scripts), the favourite star (click it to star the script or take
+// The eye of Installed (#4412; no width on Marketplace), the favourite star (click it to star the script or take
 // the star away), the name, then on Installed the source
-// and on Get scripts what the list is ordered by (the category when it is the name), then the status: an update,
-// Kept, Installed or New. The name takes what the others leave. The second and status columns have the
-// widths the user dragged (#4399), made smaller together when the list leaves the name less than its least.
+// and on Marketplace what the list is ordered by (the category when it is the name), then the status: an update,
+// Kept, Installed or New; on Installed last the shortcut slot and its keys (#4416). The name takes what the
+// others leave. The second, status and shortcut columns have the widths the user dragged (#4399, #4416), made smaller
+// together when the list leaves the name less than its least.
 void ScriptManager::LayoutScriptListColumns ()
 {
-    const short eyeWidth = GetCurrentTab () == Tab::Get ? 0 : EyeColumnWidth;
+    const bool onMine = GetCurrentTab () == Tab::Mine;
+    const short eyeWidth = !onMine ? static_cast<short> (0) : EyeColumnWidth;
     const short starStart = eyeWidth;
     const short width = static_cast<short> (scriptList.GetItemWidth () - eyeWidth - StarColumnWidth);
     short secondWidth = 150;
     short statusWidth = 110;
+    // Marketplace has no shortcut column; on My scripts it is 110 wide, a fifth of the list at most, until it is dragged.
+    short shortcutWidth = 0;
+    if (onMine) {
+        shortcutWidth = savedShortcutWidth > 0 ? savedShortcutWidth : static_cast<short> (110);
+        if (savedShortcutWidth <= 0 && shortcutWidth > width / 5) {
+            shortcutWidth = static_cast<short> (width / 5);
+        }
+    }
     Int32 secondText = ID_SCRIPT_MANAGER_STRINGS_SOURCE_COLUMN;
-    if (GetCurrentTab () == Tab::Get) {
+    if (!onMine) {
         switch (sortOrder) {
             case SortOrder::Author:  secondText = ID_SCRIPT_MANAGER_STRINGS_AUTHOR_COLUMN;   secondWidth = 150; break;
             case SortOrder::Updated: secondText = ID_SCRIPT_MANAGER_STRINGS_UPDATED_COLUMN;  secondWidth = 90;  break;
             default:                 secondText = ID_SCRIPT_MANAGER_STRINGS_CATEGORY_COLUMN; secondWidth = 170; break;
         }
     }
+    // The dragged widths, all made smaller in proportion when the name would get less than its least.
     const short mostForOthers = static_cast<short> (width - MinNameColumnWidth);
-    if (savedSecondWidth > 0 && savedStatusWidth > 0 && mostForOthers >= 2 * MinColumnWidth) {
+    const short othersLeast = static_cast<short> ((onMine ? 3 : 2) * MinColumnWidth);
+    if (savedSecondWidth > 0 && savedStatusWidth > 0 && mostForOthers >= othersLeast) {
         secondWidth = savedSecondWidth;
         statusWidth = savedStatusWidth;
-        if (secondWidth + statusWidth > mostForOthers) {
-            secondWidth = static_cast<short> (static_cast<Int32> (mostForOthers) * secondWidth / (secondWidth + statusWidth));
-            statusWidth = static_cast<short> (mostForOthers - secondWidth);
+        const Int32 othersWidth = static_cast<Int32> (secondWidth) + statusWidth + shortcutWidth;
+        if (othersWidth > mostForOthers) {
+            secondWidth = static_cast<short> (static_cast<Int32> (mostForOthers) * secondWidth / othersWidth);
+            shortcutWidth = static_cast<short> (static_cast<Int32> (mostForOthers) * shortcutWidth / othersWidth);
+            statusWidth = static_cast<short> (mostForOthers - secondWidth - shortcutWidth);
         }
-    } else if (secondWidth + statusWidth > width * 2 / 3) {
-        secondWidth = static_cast<short> (width / 3);
-        statusWidth = static_cast<short> (width / 4);
+    } else {
+        // The automatic layout: the shortcut column a fifth of the list at most, the others share what it leaves.
+        if (shortcutWidth > width / 5) {
+            shortcutWidth = static_cast<short> (width / 5);
+        }
+        const short restWidth = static_cast<short> (width - shortcutWidth);
+        if (secondWidth + statusWidth > restWidth * 2 / 3) {
+            secondWidth = static_cast<short> (restWidth / 3);
+            statusWidth = static_cast<short> (restWidth / 4);
+        }
     }
-    const short nameWidth = static_cast<short> (width - secondWidth - statusWidth);
+    const short nameWidth = static_cast<short> (width - shortcutWidth - secondWidth - statusWidth);
     shownNameWidth = nameWidth;
     shownSecondWidth = secondWidth;
     shownStatusWidth = statusWidth;
+    shownShortcutWidth = shortcutWidth;
     const short nameStart = static_cast<short> (starStart + StarColumnWidth);
     const short secondStart = static_cast<short> (nameStart + nameWidth);
     const short statusStart = static_cast<short> (secondStart + secondWidth);
+    const short shortcutStart = static_cast<short> (statusStart + statusWidth);
     scriptList.SetHeaderItemText (ScriptEyeTab, GS::EmptyUniString);
     scriptList.SetTabFieldProperties (ScriptEyeTab, 0, eyeWidth, DG::ListBox::Center, DG::ListBox::NoTruncate, false);
     scriptList.SetHeaderItemSize (ScriptEyeTab, eyeWidth);
@@ -2887,28 +2927,35 @@ void ScriptManager::LayoutScriptListColumns ()
     scriptList.SetTabFieldProperties (ScriptSecondTab, secondStart, statusStart, DG::ListBox::Left, DG::ListBox::EndTruncate, false);
     scriptList.SetHeaderItemSize (ScriptSecondTab, secondWidth);
     scriptList.SetHeaderItemText (ScriptThirdTab, ManagerText (ID_SCRIPT_MANAGER_STRINGS_STATUS_COLUMN));
-    scriptList.SetTabFieldProperties (ScriptThirdTab, statusStart, static_cast<short> (nameStart + width), DG::ListBox::Left, DG::ListBox::EndTruncate, false);
+    scriptList.SetTabFieldProperties (ScriptThirdTab, statusStart, shortcutStart, DG::ListBox::Left, DG::ListBox::EndTruncate, false);
     scriptList.SetHeaderItemSize (ScriptThirdTab, statusWidth);
+    scriptList.SetHeaderItemText (ScriptShortcutTab, onMine ? ManagerText (ID_SCRIPT_MANAGER_STRINGS_SHORTCUT_COLUMN) : GS::EmptyUniString);
+    scriptList.SetTabFieldProperties (ScriptShortcutTab, shortcutStart, static_cast<short> (nameStart + width), DG::ListBox::Left, DG::ListBox::EndTruncate, false);
+    scriptList.SetHeaderItemSize (ScriptShortcutTab, shortcutWidth);
+    // Its border can be dragged on My scripts only (#4416).
+    scriptList.SetHeaderItemSizeableFlag (ScriptShortcutTab, onMine);
+    scriptList.SetHeaderItemMinSize (ScriptShortcutTab, onMine ? MinColumnWidth : static_cast<short> (0));
 
     // The arrow on the column the list is ordered by: up from A to Z (and for Recently updated, which starts with the
     // newest), down when reversed. The eye and the star columns are too narrow for an arrow next to their header, so
     // none shows when the list is ordered by one of them (#4412).
     short sortColumn = ScriptNameTab;
     bool reversed = mineSortReversed;
-    if (GetCurrentTab () == Tab::Mine) {
+    if (onMine) {
         switch (mineSortOrder) {
-            case MineSortOrder::Source:    sortColumn = ScriptSecondTab; break;
-            case MineSortOrder::Status:    sortColumn = ScriptThirdTab;  break;
+            case MineSortOrder::Source:    sortColumn = ScriptSecondTab;   break;
+            case MineSortOrder::Status:    sortColumn = ScriptThirdTab;    break;
+            case MineSortOrder::Shortcut:  sortColumn = ScriptShortcutTab; break;
             case MineSortOrder::Shown:
-            case MineSortOrder::Favourite: sortColumn = 0;               break;
-            default:                       sortColumn = ScriptNameTab;   break;
+            case MineSortOrder::Favourite: sortColumn = 0;                 break;
+            default:                       sortColumn = ScriptNameTab;     break;
         }
     } else {
         sortColumn = sortOrder == SortOrder::Name ? ScriptNameTab : sortOrder == SortOrder::Status ? ScriptThirdTab :
             sortOrder == SortOrder::Favourite ? 0 : ScriptSecondTab;
         reversed = sortReversed;
     }
-    for (short column = ScriptEyeTab; column <= ScriptThirdTab; ++column) {
+    for (short column = ScriptEyeTab; column <= ScriptShortcutTab; ++column) {
         scriptList.SetHeaderItemArrowType (column, column != sortColumn ? DG::ListBox::NoArrow : (reversed ? DG::ListBox::Down : DG::ListBox::Up));
     }
 }
@@ -3014,7 +3061,7 @@ const ScriptManager::Script* ScriptManager::GetSelectedScript () const
     return &scripts[shownScripts[static_cast<size_t> (item - 1)]];
 }
 
-// The catalogue's script the details show: the selected one on Get scripts, the selected marketplace script on My
+// The catalogue's script the details show: the selected one on Marketplace, the selected marketplace script on My
 // scripts.
 const ScriptManager::Script* ScriptManager::GetDetailsScript () const
 {
@@ -3045,7 +3092,8 @@ void ScriptManager::ApplyNarrowVisibility ()
         &archicadLabel, &archicadValue, &tapirLabel, &tapirValue, &licenceLabel, &licenceValue, &whatIsNewTitle,
         &changelogText, &catalogueTimeText, &versionLabel, &versionPopUp, &keepCheckBox, &copyButton, &removeButton,
         &folderButton, &reportButton, &undoText, &undoButton, &updateAllButton, &shareButton,
-        &scriptsPageButton, &creatorList, &categoryLabel, &categoryValue, &versionStateText
+        &scriptsPageButton, &creatorList, &categoryLabel, &categoryValue, &versionStateText, &shortcutLabel,
+        &shortcutPopUp, &menuNameLabel, &menuNameEdit
     };
     for (DG::Item* item : wideOnlyItems) {
         item->SetVisibility (false);
@@ -3135,7 +3183,7 @@ static bool NeedsNewerTapir (const ScriptManager::ScriptVersion& version)
         ScriptRequirements::MinTapirVersionResult::TooOld;
 }
 
-// Install on Get scripts, the Update button on Installed: Install, Install <version>, Update to <version> or Go back
+// Install on Marketplace, the Update button on Installed: Install, Install <version>, Update to <version> or Go back
 // to <version>, for the version chosen in the Version pop-up. Installed leaves it out while the installed version
 // is chosen.
 void ScriptManager::RefreshVersionButton (const Script* script)
@@ -3196,7 +3244,7 @@ void ScriptManager::RefreshVersionButton (const Script* script)
     button.SetText (text);
     button.SetStatus (enabled);
     if (onGet) {
-        // Get scripts' Install / Update under the list installs the newest version and updates to the update (#4412),
+        // Marketplace's Install / Update under the list installs the newest version and updates to the update (#4412),
         // so the details' button is only there for another version: "Install 1.0.0", "Go back to 1.0.0".
         const ScriptVersion* listVersion = installed != nullptr ? GetUpdate (*script) :
             CanInstall (*script) ? &script->versions.front () : nullptr;
@@ -3211,7 +3259,8 @@ void ScriptManager::RefreshGetDetails ()
     // The controls of Installed
     DG::Item* const mineItems[] = {
         &resultText, &runButton, &stopButton, &outputButton, &fixButton, &copyButton, &removeButton, &updateButton,
-        &folderButton, &keepCheckBox, &whatIsNewTitle, &changelogText
+        &folderButton, &keepCheckBox, &whatIsNewTitle, &changelogText, &shortcutLabel, &shortcutPopUp,
+        &menuNameLabel, &menuNameEdit
     };
     for (DG::Item* item : mineItems) {
         item->SetVisibility (false);
@@ -3279,7 +3328,7 @@ void ScriptManager::ClearLinks ()
 }
 
 // "by Parikshit Wadhwa (3 scripts)": the scripts of the catalogue shown that have the same creator; a click shows only
-// them on Get scripts.
+// them on Marketplace.
 void ScriptManager::ShowAuthorLink (const Script& script)
 {
     const GS::UniString key = AuthorKey (script);
@@ -3317,7 +3366,7 @@ void ScriptManager::ShowVersionState (const Script& script)
     versionStateText.SetVisibility (true);
 }
 
-// "Category: Documentation / layouts (5 scripts)": on Get scripts the catalogue's scripts of the category, on My
+// "Category: Documentation / layouts (5 scripts)": on Marketplace the catalogue's scripts of the category, on My
 // scripts the scripts of the palette with it, so the number is what a click on it lists. A category the add-on does not
 // know is shown as it is, without a link; none leaves the row out.
 void ScriptManager::ShowCategory (const GS::UniString& category, bool onMine)
@@ -3863,12 +3912,24 @@ void ScriptManager::RefreshLocalScriptList ()
     SortByName (rows,
         [this] (size_t index) -> const GS::UniString& { return localScripts[static_cast<UIndex> (index)].name; },
         [this] (size_t index) -> const GS::UniString& { return localScripts[static_cast<UIndex> (index)].info.category; });
-    // By the source, the status, the eye or the star, the scripts of the same one by name; stable, so that they keep the order by name.
+    // The shortcut slot of each script (#4416), and the keys each slot has in Work Environment (Archicad 29 and later).
+    const TapirPalette& palette = TapirPalette::Instance ();
+    GS::UniString slotKeys[TapirPalette::ScriptShortcutSlotCount];
+    for (short slot = 0; slot < TapirPalette::ScriptShortcutSlotCount; ++slot) {
+        slotKeys[slot] = palette.GetShortcutKeys (slot);
+    }
+    // By the source, the status, the shortcut slot, the eye or the star, the scripts of the same one by name; stable,
+    // so that they keep the order by name.
     if (mineSortOrder != MineSortOrder::Name) {
-        const auto keyOf = [this] (size_t index) {
+        const auto keyOf = [this, &palette] (size_t index) {
             const LocalScript& script = localScripts[static_cast<UIndex> (index)];
             if (mineSortOrder == MineSortOrder::Source) {
                 return std::string (ToLowerCased (script.source).ToCStr (CC_UTF8).Get ());
+            }
+            if (mineSortOrder == MineSortOrder::Shortcut) {
+                // Slot 1 to 6, then the scripts on no slot.
+                const short slot = palette.FindShortcutSlot (script.fileLocation);
+                return std::string (1, static_cast<char> ('0' + (slot >= 0 ? slot : TapirPalette::ScriptShortcutSlotCount)));
             }
             if (mineSortOrder == MineSortOrder::Shown) {
                 return std::string (script.isHidden ? "1" : "0");
@@ -3931,9 +3992,15 @@ void ScriptManager::RefreshLocalScriptList ()
             scriptList.SetTabItemText (item, ScriptThirdTab, GS::UniString::Printf (ManagerText (ID_SCRIPT_MANAGER_STRINGS_STATUS_KEPT), installed->version.ToPrintf ()));
         }
         // Hidden is not written in the Status column: the crossed-out eye and the grey row show it.
+        // The slot and its keys, e.g. "1 - Ctrl+Alt+H"; empty for a script on no slot.
+        const short slot = palette.FindShortcutSlot (script.fileLocation);
+        if (slot >= 0) {
+            scriptList.SetTabItemText (item, ScriptShortcutTab, slotKeys[slot].IsEmpty () ? GS::UniString::Printf ("%d", static_cast<int> (slot + 1)) :
+                GS::UniString::Printf (ManagerText (ID_SCRIPT_MANAGER_STRINGS_SHORTCUT_KEYS), static_cast<int> (slot + 1), slotKeys[slot].ToPrintf ()));
+        }
         // A hidden script is listed greyed out: it is not in the palette's dropdown.
         if (script.isHidden) {
-            for (short column = ScriptStarTab; column <= ScriptThirdTab; ++column) {
+            for (short column = ScriptStarTab; column <= ScriptShortcutTab; ++column) {
                 scriptList.SetTabItemColor (item, column, grey);
             }
         }
@@ -4006,13 +4073,14 @@ void ScriptManager::RefreshLocalDetails ()
 {
     const LocalScript* script = GetSelectedLocalScript ();
 
-    // The controls of Get scripts
+    // The controls of Marketplace
     installButton.SetVisibility (false);
     followCheckBox.SetVisibility (false);
     ClearLinks ();
 
     DG::Item* const detailItems[] = {
-        &nameText, &bylineText, &licenceLabel, &licenceValue, &whatIsNewTitle, &changelogText, &copyButton, &folderButton
+        &nameText, &bylineText, &licenceLabel, &licenceValue, &whatIsNewTitle, &changelogText, &copyButton, &folderButton,
+        &shortcutLabel, &shortcutPopUp, &menuNameLabel, &menuNameEdit
     };
     for (DG::Item* item : detailItems) {
         item->SetVisibility (script != nullptr);
@@ -4055,7 +4123,7 @@ void ScriptManager::RefreshLocalDetails ()
             byline += GS::UniString::Printf (LocalScriptText (ID_LOCAL_SCRIPT_STRINGS_VERSION), script->info.version.ToPrintf ());
         }
     }
-    // A marketplace script has the details of Get scripts (#4426): the author as a link and the versions under it.
+    // A marketplace script has the details of Marketplace (#4426): the author as a link and the versions under it.
     versionStateText.SetVisibility (false);
     if (hasCatalogueEntry) {
         ShowAuthorLink (*marketplaceScript);
@@ -4188,7 +4256,65 @@ void ScriptManager::RefreshLocalDetails ()
         removeButton.SetText (ManagerText (removeText));
     }
     folderButton.SetText (ManagerText (script->webUrl.IsEmpty () ? ID_SCRIPT_MANAGER_STRINGS_SHOW_IN_FOLDER : ID_SCRIPT_MANAGER_STRINGS_OPEN_ON_GITHUB));
+    RefreshShortcutDetails (*script);
     ShowRunResult ();
+}
+
+// The Shortcut pop-up: None, then each slot with the name of the script on it now, the selected script's slot chosen;
+// and the Menu name of that slot, empty for the default "Run Script Shortcut N" and greyed out for None (#4416).
+void ScriptManager::RefreshShortcutDetails (const LocalScript& script)
+{
+    const TapirPalette& palette = TapirPalette::Instance ();
+    isFillingShortcut = true;
+    for (short slot = 0; slot < TapirPalette::ScriptShortcutSlotCount; ++slot) {
+        const IO::Location assigned = palette.GetShortcutSlot (slot);
+        GS::UniString name;
+        if (!assigned.IsEmpty ()) {
+            for (const LocalScript& local : localScripts) {
+                if (local.fileLocation == assigned) {
+                    name = local.name;
+                    break;
+                }
+            }
+            IO::Name fileName;
+            if (name.IsEmpty () && assigned.GetLastLocalName (&fileName) == NoError) {
+                fileName.DeleteExtension ();   // a script the palette does not list now
+                name = fileName.ToString ();
+            }
+        }
+        shortcutPopUp.SetItemText (static_cast<short> (slot + 2), name.IsEmpty () ? GS::UniString::Printf ("%d", static_cast<int> (slot + 1)) :
+            GS::UniString::Printf (ManagerText (ID_SCRIPT_MANAGER_STRINGS_SHORTCUT_ITEM), static_cast<int> (slot + 1), name.ToPrintf ()));
+    }
+    const short slot = palette.FindShortcutSlot (script.fileLocation);
+    shortcutPopUp.SelectItem (static_cast<short> (slot + 2));   // None is item 1
+    const GS::UniString menuName = slot >= 0 ? palette.GetShortcutLabel (slot) : GS::EmptyUniString;
+    if (menuNameEdit.GetText () != menuName) {
+        menuNameEdit.SetText (menuName);
+    }
+    menuNameEdit.SetStatus (slot >= 0);
+    menuNameLabel.SetStatus (slot >= 0);
+    isFillingShortcut = false;
+}
+
+void ScriptManager::SetShortcutSlot (const LocalScript& script, short slot)
+{
+    TapirPalette& palette = TapirPalette::Instance ();
+    if (slot >= 0) {
+        palette.SetShortcutSlot (slot, script.fileLocation);   // takes it off its other slot too
+    } else {
+        const short oldSlot = palette.FindShortcutSlot (script.fileLocation);
+        if (oldSlot >= 0) {
+            palette.SetShortcutSlot (oldSlot, IO::Location ());
+        }
+    }
+    RefreshScriptList ();   // the Shortcut column, and the details of the script, which stays selected
+}
+
+void ScriptManager::ShortcutsChanged ()
+{
+    if (IsVisible () && GetCurrentTab () == Tab::Mine) {
+        RefreshScriptList ();
+    }
 }
 
 // The Run and Stop buttons and the result of the selected script's last run, wherever it was started. Report a
@@ -4297,7 +4423,7 @@ bool ScriptManager::HandleLocalButton (const DG::ButtonClickEvent& ev)
 }
 
 // Right-click on the Installed tab's list: the menu of the script under the mouse. On the filter list: Remove from the list
-// for an added folder or repository. On Get scripts' list, or below the Installed tab's rows: Reset columns (#4399).
+// for an added folder or repository. On Marketplace's list, or below the Installed tab's rows: Reset columns (#4399).
 void ScriptManager::ListBoxContextMenuRequested (const DG::ListBoxContextMenuEvent& ev, bool* processed)
 {
     if (ev.GetSource () == &scriptList && (GetCurrentTab () == Tab::Get || GetLocalScriptOfRow (ev.GetItem ()) == nullptr)) {
@@ -4860,14 +4986,14 @@ void ScriptManager::LayoutItems ()
         PlaceItem (searchLabel, 10, 12, 46, 18);
         PlaceItem (searchEdit, 58, 10, 172, 22);
         PlaceItem (refreshButton, static_cast<short> (width - 110), 9, 100, 24);
-        // On Get scripts the creators take the lower part of the filters' column.
+        // On Marketplace the creators take the lower part of the filters' column.
         const short filtersHeight = static_cast<short> (height - 94);
         const short categoriesHeight = onMine ? filtersHeight : static_cast<short> ((filtersHeight - 8) * 62 / 100);
         PlaceItem (categoryList, 10, 44, 200, categoriesHeight);
         PlaceItem (creatorList, 10, static_cast<short> (44 + categoriesHeight + 8), 200, static_cast<short> (filtersHeight - categoriesHeight - 8));
         const short detailsWidth = GetDetailsWidth ();
         const short listWidth = static_cast<short> (width - 240 - detailsWidth);
-        // On Get scripts Install / Update and Uninstall act on the list's selection, so they sit in a row under it (#4412).
+        // On Marketplace Install / Update and Uninstall act on the list's selection, so they sit in a row under it (#4412).
         PlaceItem (scriptList, 220, 68, listWidth, static_cast<short> (onMine ? height - 118 : height - 148));
         const short uninstallWidth = 96;
         short batchInstallWidth = static_cast<short> (listWidth - uninstallWidth - 4 < 170 ? listWidth - uninstallWidth - 4 : 170);
@@ -4879,7 +5005,7 @@ void ScriptManager::LayoutItems ()
         // In the gap between the list and the details, from the top of the details to their bottom row (#4399).
         PlaceItem (detailsSplitter, static_cast<short> (width - 18 - detailsWidth), 44, 6, static_cast<short> (height - 94));
         detailsSplitter.SetVisibility (true);
-        // Above the list: Compatible scripts only and the order on Get scripts; Undo and Update all on Installed.
+        // Above the list: Compatible scripts only and the order on Marketplace; Undo and Update all on Installed.
         short sortWidth = static_cast<short> (listWidth - 150 < 190 ? listWidth - 150 : 190);
         if (sortWidth < 90) {
             sortWidth = 90;
@@ -4899,6 +5025,13 @@ void ScriptManager::LayoutItems ()
         const short half = static_cast<short> ((detailsWidth - 4) / 2);
         const short secondX = static_cast<short> (x + half + 4);
         const short secondWidth = static_cast<short> (detailsWidth - half - 4);
+        // My scripts: the shortcut slot and its menu name above the run result (#4416).
+        const short valueX = static_cast<short> (x + 105);
+        const short valueWidth = static_cast<short> (detailsWidth - 105);
+        PlaceItem (shortcutLabel, x, static_cast<short> (height - 208), 100, 18);
+        PlaceItem (shortcutPopUp, valueX, static_cast<short> (height - 210), valueWidth, 22);
+        PlaceItem (menuNameLabel, x, static_cast<short> (height - 182), 100, 18);
+        PlaceItem (menuNameEdit, valueX, static_cast<short> (height - 184), valueWidth, 22);
         PlaceItem (resultText, x, static_cast<short> (height - 158), static_cast<short> (detailsWidth - 76), 18);
         PlaceItem (outputButton, static_cast<short> (x + detailsWidth - 70), static_cast<short> (height - 160), 70, 24);
         PlaceItem (runButton, x, static_cast<short> (height - 130), 70, 24);
@@ -4928,7 +5061,7 @@ void ScriptManager::LayoutItems ()
         const short contentWidth = static_cast<short> (width - 2 * margin);
         PlaceItem (searchLabel, margin, static_cast<short> (margin + 2), 46, 18);
         PlaceItem (searchEdit, static_cast<short> (margin + 48), margin, static_cast<short> (contentWidth - 48), 22);
-        // The filters and, on Get scripts, the order beside them, then Refresh
+        // The filters and, on Marketplace, the order beside them, then Refresh
         const short filtersWidth = static_cast<short> (contentWidth - 118);
         const short filterWidth = onMine ? filtersWidth : static_cast<short> ((filtersWidth - 4) / 2);
         PlaceItem (categoryPopUp, margin, 62, filterWidth, 22);
@@ -4969,7 +5102,7 @@ void ScriptManager::LayoutItems ()
 
         PlaceItem (resultText, margin, rowA, static_cast<short> (contentWidth - 138), 20);
         PlaceItem (fixButton, static_cast<short> (width - margin - 130), static_cast<short> (rowA - 2), 130, 24);
-        // Get scripts: Compatible scripts only, and the creators beside it.
+        // Marketplace: Compatible scripts only, and the creators beside it.
         const short fitsWidth = static_cast<short> (contentWidth / 2 < 190 ? contentWidth / 2 : 190);
         PlaceItem (fitsCheckBox, margin, rowA, fitsWidth, 18);
         PlaceItem (creatorPopUp, static_cast<short> (margin + fitsWidth + 4), static_cast<short> (rowA - 2), static_cast<short> (contentWidth - fitsWidth - 4), 22);
@@ -4979,7 +5112,7 @@ void ScriptManager::LayoutItems ()
         PlaceItem (stopButton, static_cast<short> (margin + 68), rowB, 64, 24);
         PlaceItem (outputButton, static_cast<short> (margin + 136), rowB, 70, 24);
         PlaceItem (updateButton, static_cast<short> (width - margin - 140), rowB, 140, 24);
-        PlaceItem (applyButton, margin, rowB, 120, 24);   // Get scripts, where Run, Stop and Details are not
+        PlaceItem (applyButton, margin, rowB, 120, 24);   // Marketplace, where Run, Stop and Details are not
         PlaceItem (discardButton, static_cast<short> (margin + 124), rowB, 80, 24);
         PlaceItem (installButton, static_cast<short> (width - margin - 140), rowB, 140, 24);
         PlaceItem (newScriptButton, margin, rowC, 110, 24);
@@ -5007,14 +5140,14 @@ void ScriptManager::LayoutItems ()
         &updateAllButton, &readmeBrowser, &resultText, &runButton, &stopButton, &outputButton, &fixButton, &addScriptButton,
         &newScriptButton, &versionPopUp, &sortPopUp, &versionLabel, &copyButton, &keepCheckBox, &folderButton, &reportButton,
         &undoText, &undoButton, &creatorList, &creatorPopUp, &followCheckBox, &applyButton, &discardButton, &categoryLabel,
-        &categoryValue, &versionStateText, &detailsSplitter
+        &categoryValue, &versionStateText, &shortcutLabel, &shortcutPopUp, &menuNameLabel, &menuNameEdit, &detailsSplitter
     };
     for (DG::Item* item : allItems) {
         item->Invalidate ();
     }
 }
 
-// The two tabs side by side. Wide: after the search, then the catalogue's time on Get scripts (when there is room for
+// The two tabs side by side. Wide: after the search, then the catalogue's time on Marketplace (when there is room for
 // it), up to Refresh. Narrow: a row of their own under the search, sharing its width. When the office policy turns the
 // marketplace off (#3040), neither tab is shown, as one tab has nothing to switch to, and the line that says why takes
 // their place.
@@ -5122,7 +5255,8 @@ void ScriptManager::LayoutDetails ()
         PlaceItem (changelogText, x, static_cast<short> (y + 20), w, changelogHeight);
         y = static_cast<short> (y + 24 + changelogHeight);
     }
-    const short readmeBottom = static_cast<short> (GetCurrentTab () == Tab::Mine ? height - 164 : height - 80);   // above the run result
+    // On My scripts the Shortcut and Menu name rows and the run result are under it (LayoutItems).
+    const short readmeBottom = static_cast<short> (GetCurrentTab () == Tab::Mine ? (shortcutPopUp.IsVisible () ? height - 216 : height - 164) : height - 80);
     PlaceItem (readmeBrowser, x, y, w, static_cast<short> (readmeBottom - y > 20 ? readmeBottom - y : 20));
 }
 
@@ -5221,7 +5355,7 @@ void ScriptManager::ListBoxSelectionChanged (const DG::ListBoxSelectionEvent& ev
         if (GetCurrentTab () == Tab::Mine) {
             RememberLocalSelection ();
         } else {
-            // Get scripts' selected scripts, selected again when the list is rebuilt (#4412)
+            // Marketplace's selected scripts, selected again when the list is rebuilt (#4412)
             selectedSlugs.Clear ();
             for (const Script& selected : GetSelectedScripts ()) {
                 selectedSlugs.Push (selected.slug);
@@ -5430,7 +5564,7 @@ bool ScriptManager::CanInstall (const Script& script) const
     return !newest.url.IsEmpty () && !newest.sha256.IsEmpty () && FitsThisArchicad (newest, reason);
 }
 
-// Get scripts' selected scripts, in the list's order.
+// Marketplace's selected scripts, in the list's order.
 std::vector<ScriptManager::Script> ScriptManager::GetSelectedScripts () const
 {
     std::vector<Script> selected;
@@ -5543,7 +5677,7 @@ void ScriptManager::RefreshBatchButtons ()
 }
 
 // A click on a column's header orders the list by it, a second click on the same header reverses the order (#3480).
-// On Get scripts the second column is what the list is ordered by, the category when it is the name, and the Sort
+// On Marketplace the second column is what the list is ordered by, the category when it is the name, and the Sort
 // pop-up follows.
 void ScriptManager::ListBoxHeaderItemClicked (const DG::ListBoxHeaderItemClickEvent& ev)
 {
@@ -5551,7 +5685,8 @@ void ScriptManager::ListBoxHeaderItemClicked (const DG::ListBoxHeaderItemClickEv
         return;
     }
     const short column = ev.GetHeaderItem ();
-    if (GetCurrentTab () == Tab::Mine && (column == ScriptEyeTab || column == ScriptStarTab)) {
+    const bool onMine = GetCurrentTab () == Tab::Mine;
+    if (onMine && (column == ScriptEyeTab || column == ScriptStarTab)) {
         // The eye: shown scripts first; the star: favourites first (#4412)
         const MineSortOrder order = column == ScriptEyeTab ? MineSortOrder::Shown : MineSortOrder::Favourite;
         mineSortReversed = order == mineSortOrder && !mineSortReversed;
@@ -5566,11 +5701,12 @@ void ScriptManager::ListBoxHeaderItemClicked (const DG::ListBoxHeaderItemClickEv
         RefreshScriptList ();
         return;
     }
-    if (column != ScriptNameTab && column != ScriptSecondTab && column != ScriptThirdTab) {
+    if (column != ScriptNameTab && column != ScriptSecondTab && column != ScriptThirdTab && !(onMine && column == ScriptShortcutTab)) {
         return;
     }
-    if (GetCurrentTab () == Tab::Mine) {
-        const MineSortOrder order = column == ScriptSecondTab ? MineSortOrder::Source : column == ScriptThirdTab ? MineSortOrder::Status : MineSortOrder::Name;
+    if (onMine) {
+        const MineSortOrder order = column == ScriptSecondTab ? MineSortOrder::Source : column == ScriptThirdTab ? MineSortOrder::Status :
+            column == ScriptShortcutTab ? MineSortOrder::Shortcut : MineSortOrder::Name;
         mineSortReversed = order == mineSortOrder && !mineSortReversed;
         mineSortOrder = order;
         RefreshScriptList ();
@@ -5602,7 +5738,7 @@ void ScriptManager::SaveWidths ()
     }
     PaletteState& state = localActions.paletteState ();
     state.SetManagerDetailsWidth (savedDetailsWidth);
-    state.SetManagerColumnWidths (savedSecondWidth, savedStatusWidth);
+    state.SetManagerColumnWidths (savedSecondWidth, savedStatusWidth, savedShortcutWidth);
     localActions.savePaletteState ();
 }
 
@@ -5611,23 +5747,28 @@ void ScriptManager::ResetColumns ()
     savedDetailsWidth = 0;
     savedSecondWidth = 0;
     savedStatusWidth = 0;
+    savedShortcutWidth = 0;
     SaveWidths ();
     LayoutItems ();
 }
 
 // The border dragged is the right one of the column: the name's moves the border between the name and the second
-// column, the second's the border between the second and the status, and the status' the list's end, so the name takes
+// column, the second's the border between the second and the status, the status' the border between the status and the
+// shortcut on My scripts (#4416) and the list's end on Marketplace, and the shortcut's the list's end, so the name takes
 // the difference. The header gives the column's new width; when it does not, the change the event reports.
 short ScriptManager::ListBoxHeaderItemResizeExited (const DG::ListBoxHeaderItemResizeEvent& ev)
 {
     if (ev.GetSource () != &scriptList) {
         return 0;
     }
+    const bool onMine = GetCurrentTab () == Tab::Mine;
     const short column = ev.GetHeaderItem ();
-    if (column != ScriptNameTab && column != ScriptSecondTab && column != ScriptThirdTab) {
+    if (column != ScriptNameTab && column != ScriptSecondTab && column != ScriptThirdTab &&
+        !(onMine && column == ScriptShortcutTab)) {
         return 0;
     }
-    const short oldWidth = column == ScriptNameTab ? shownNameWidth : column == ScriptSecondTab ? shownSecondWidth : shownStatusWidth;
+    const short oldWidth = column == ScriptNameTab ? shownNameWidth : column == ScriptSecondTab ? shownSecondWidth :
+                           column == ScriptThirdTab ? shownStatusWidth : shownShortcutWidth;
     short newWidth = scriptList.GetHeaderItemSize (column);
     if (newWidth == oldWidth) {
         newWidth = static_cast<short> (oldWidth + ev.GetChange ());
@@ -5638,16 +5779,25 @@ short ScriptManager::ListBoxHeaderItemResizeExited (const DG::ListBoxHeaderItemR
     }
     short second = shownSecondWidth;
     short status = shownStatusWidth;
+    short shortcut = shownShortcutWidth;
     if (column == ScriptNameTab) {
         second = static_cast<short> (second - change);
     } else if (column == ScriptSecondTab) {
         second = static_cast<short> (second + change);
         status = static_cast<short> (status - change);
-    } else {
+    } else if (column == ScriptThirdTab) {
         status = static_cast<short> (status + change);
+        if (onMine) {
+            shortcut = static_cast<short> (shortcut - change);
+        }
+    } else {
+        shortcut = static_cast<short> (shortcut + change);
     }
     savedSecondWidth = second < MinColumnWidth ? MinColumnWidth : second;
     savedStatusWidth = status < MinColumnWidth ? MinColumnWidth : status;
+    if (onMine) {   // Marketplace has no shortcut column and keeps My scripts' width
+        savedShortcutWidth = shortcut < MinColumnWidth ? MinColumnWidth : shortcut;
+    }
     SaveWidths ();
     LayoutScriptListColumns ();
     scriptList.Invalidate ();
@@ -5725,9 +5875,21 @@ void ScriptManager::ToggleFavourite (short row)
     localActions.setFavourite (copy, !copy.isFavourite);
 }
 
-void ScriptManager::TextEditChanged (const DG::TextEditChangeEvent&)
+void ScriptManager::TextEditChanged (const DG::TextEditChangeEvent& ev)
 {
-    RefreshAll ();
+    if (ev.GetSource () == &menuNameEdit) {
+        // The slot's menu name, at once, as Manage Script Shortcuts... sets it; empty: "Run Script Shortcut N".
+        const LocalScript* local = GetSelectedLocalScript ();
+        if (isFillingShortcut || local == nullptr) {
+            return;
+        }
+        const short slot = TapirPalette::Instance ().FindShortcutSlot (local->fileLocation);
+        if (slot >= 0) {
+            TapirPalette::Instance ().SetShortcutLabel (slot, menuNameEdit.GetText ());
+        }
+        return;
+    }
+    RefreshAll ();   // the search
 }
 
 void ScriptManager::CheckItemChanged (const DG::CheckItemChangeEvent& ev)
@@ -5782,6 +5944,15 @@ void ScriptManager::PopUpChanged (const DG::PopUpChangeEvent& ev)
             sortReversed = false;
         }
         RefreshScriptList ();
+        return;
+    }
+    if (ev.GetSource () == &shortcutPopUp) {
+        const LocalScript* local = GetSelectedLocalScript ();
+        if (isFillingShortcut || local == nullptr) {
+            return;
+        }
+        const LocalScript copy = *local;
+        SetShortcutSlot (copy, static_cast<short> (shortcutPopUp.GetSelectedItem () - 2));   // None is item 1: -1
         return;
     }
     if (ev.GetSource () == &versionPopUp) {
@@ -5894,7 +6065,7 @@ void ScriptManager::StaticTextClicked (const DG::StaticTextClickEvent& ev)
     }
 }
 
-// Only the creator's scripts on Get scripts, every category; from Installed the window goes to Get scripts, with the
+// Only the creator's scripts on Marketplace, every category; from Installed the window goes to Marketplace, with the
 // script selected there.
 void ScriptManager::ShowScriptsOfCreator (const GS::UniString& creator, const GS::UniString& slug)
 {
@@ -5914,7 +6085,7 @@ void ScriptManager::ShowScriptsOfCreator (const GS::UniString& creator, const GS
     RefreshAll ();
 }
 
-// Only the category's scripts on this tab; on Get scripts of every creator.
+// Only the category's scripts on this tab; on Marketplace of every creator.
 void ScriptManager::ShowScriptsOfCategory (short category)
 {
     if (GetCurrentTab () == Tab::Get) {
